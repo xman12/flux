@@ -6,33 +6,42 @@ final class Terminal {
     var agentRoot:String?
     var source:DispatchSourceRead?
     private let writer = DispatchQueue(label:"flux.input")
-    init(_ rows:Int32,_ cols:Int32, output:@escaping (String?)->Void) throws {
+    init(_ rows:Int32,_ cols:Int32, directory:String = NSHomeDirectory(), ssh:SSHProfile? = nil, output:@escaping (String?)->Void) throws {
         var env = ProcessInfo.processInfo.environment
         let home = NSHomeDirectory()
-        env["FLUX_ORIGINAL_DIR"] = env["ZDOTDIR"] ?? home
-        // zsh may save history before .zshenv runs. Never use the signed
-        // Resources directory as a writable ZDOTDIR, even during startup.
-        let fm = FileManager.default
-        #if TESTING
-        let support = URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("dist/test-home")
-        #else
-        let support = try fm.url(for:.applicationSupportDirectory, in:.userDomainMask,
-                                 appropriateFor:nil,create:true).appendingPathComponent("Flux")
-        #endif
-        let shell = support.appendingPathComponent("shell")
-        try fm.createDirectory(at:shell,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
-        let sourceDir = Bundle.main.resourceURL!.appendingPathComponent("shell")
-        for file in [".zshenv",".zprofile",".zshrc",".zlogin"] {
-            try Data(contentsOf:sourceDir.appendingPathComponent(file)).write(to:shell.appendingPathComponent(file),options:.atomic)
+        if ssh == nil {
+            env["FLUX_ORIGINAL_DIR"] = env["ZDOTDIR"] ?? home
+            // zsh may save history before .zshenv runs. Never use the signed
+            // Resources directory as a writable ZDOTDIR, even during startup.
+            let fm = FileManager.default
+            #if TESTING
+            let support = URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("dist/test-home")
+            #else
+            let support = try fm.url(for:.applicationSupportDirectory, in:.userDomainMask,
+                                     appropriateFor:nil,create:true).appendingPathComponent("Flux")
+            #endif
+            let shell = support.appendingPathComponent("shell")
+            try fm.createDirectory(at:shell,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            let sourceDir = Bundle.main.resourceURL!.appendingPathComponent("shell")
+            for file in [".zshenv",".zprofile",".zshrc",".zlogin"] {
+                try Data(contentsOf:sourceDir.appendingPathComponent(file)).write(to:shell.appendingPathComponent(file),options:.atomic)
+            }
+            env["ZDOTDIR"] = shell.path
         }
-        env["ZDOTDIR"] = shell.path
         env["TERM"] = "xterm-256color"
         env["TERM_PROGRAM"] = "Flux"
         env["COLORTERM"] = "truecolor"
         env["SHELL"] = "/bin/zsh"
+        env["PWD"] = directory
         var strings = env.map{strdup($0.key+"="+$0.value)} + [nil]
         defer { strings.forEach{free($0)} }
-        pid = launch(&fd,rows,cols,&strings,home)
+        if let ssh {
+            var args = try ssh.arguments().map{strdup($0)} + [nil]
+            defer { args.forEach{free($0)} }
+            pid = launch(&fd,rows,cols,&strings,directory,&args)
+        } else {
+            pid = launch(&fd,rows,cols,&strings,directory,nil)
+        }
         guard pid>0 else { throw Failure("Не удалось запустить zsh") }
         let channel = DispatchSource.makeReadSource(fileDescriptor:fd,queue:.main)
         source = channel

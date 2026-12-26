@@ -141,7 +141,7 @@ func agentPath(_ path: String, root: String) throws -> String {
     for component in raw.split(separator:"/") where component != "." {
         let name = component.lowercased()
         current += "/" + component
-        if [".ssh",".aws",".gnupg",".kube",".git",".netrc",".npmrc",".zsh_history",".bash_history","credentials","id_rsa","id_ed25519","keychains"].contains(name)
+        if [".flux-backups",".ssh",".aws",".gnupg",".kube",".git",".netrc",".npmrc",".zsh_history",".bash_history","credentials","id_rsa","id_ed25519","keychains"].contains(name)
             || name.hasPrefix(".env") || [".pem",".key",".p12"].contains(where:name.hasSuffix)
             || (try? FileManager.default.destinationOfSymbolicLink(atPath:current)) != nil { throw denied }
     }

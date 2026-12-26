@@ -7,15 +7,16 @@
 #include <errno.h>
 #include <sys/wait.h>
 
-int launch(int *fd, int rows, int cols, char **env, const char *home) {
+int launch(int *fd, int rows, int cols, char **env, const char *directory, char **ssh) {
     struct winsize size = {rows,cols,0,0};
     int pid = forkpty(fd,NULL,NULL,&size);
     if(pid == 0) {
         signal(SIGHUP,SIG_DFL);
         signal(SIGPIPE,SIG_DFL);
-        chdir(home);
+        if (chdir(directory) != 0) _exit(126);
         char *argv[] = {"-zsh","-i",NULL};
-        execve("/bin/zsh",argv,env);
+        if (ssh) execve("/usr/bin/ssh",ssh,env);
+        else execve("/bin/zsh",argv,env);
         _exit(127);
     }
     if(pid>0) fcntl(*fd,F_SETFD,FD_CLOEXEC);

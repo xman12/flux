@@ -1,0 +1,28 @@
+#monitor{width:min(1190px,96vw);height:min(820px,94vh);padding:0;overflow:hidden;background:#12151a}
+#monitor[open]{display:flex;flex-direction:column}
+.mon-head,.mon-foot{padding:10px 18px;background:#1a1e25}
+.mon-head strong{font-size:15px;margin-right:10px}
+.mon-head .space,.mon-foot,.mon-status,#monitor small{font-size:12px;color:var(--muted)}
+.mon-body{display:flex;flex:1;min-height:0;border-block:1px solid var(--line)}
+.mon-side{display:flex;flex-direction:column;width:24%;min-width:184px;max-width:290px;padding:14px 10px;background:var(--panel);border-right:1px solid var(--line)}
+.mon-list{overflow:auto;flex:1;padding:10px 0}
+.mon-host{width:100%;display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.75;padding:10px}
+.mon-host.on{background:#20332f}
+.mon-host strong{color:white}
+.mon-live,.mon-tabs .on{color:var(--mint)}
+.mon-main{flex:1;min-width:0;display:flex;flex-direction:column;padding:16px;overflow:auto}
+.mon-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.mon-title,.mon-tabs{flex-wrap:wrap}
+.mon-status{margin:4px 0;overflow-wrap:anywhere;max-height:70px;overflow:auto;flex:none}
+.mon-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.mon-card{border:1px solid var(--line);border-radius:9px;padding:10px;background:#1a1f26;min-width:0}
+.mon-card strong{display:block;font:600 17px Menlo;margin:6px 0;overflow-wrap:anywhere}
+.mon-card canvas{width:100%;height:64px;display:block}
+.mon-detail{overflow:auto;min-height:105px;flex:1;padding-top:10px;overflow-wrap:anywhere}
+.mon-line{padding:7px;border-bottom:1px solid var(--line)}
+.mon-warn,#monitor .mon-warn{color:#ffab8e}
+#monOutput{max-height:none;height:calc(100% - 54px);min-height:80px}
+#monDialog{width:min(670px,90vw);max-height:85vh;overflow:auto}
+#monDialog textarea{background:#101216;font:12px/1.5 Menlo;padding:10px;border-radius:8px}
+#monDialog p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:940px){.mon-card strong{font-size:13px}.mon-tabs,.mon-head{gap:2px}.mon-main{padding:9px}.mon-card{padding:7px}}

@@ -7,6 +7,20 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     var shells:[Int:Terminal] = [:]
     var requests:[Int:Task<Void,Never>] = [:]
     let api = Provider()
+    let workflows = WorkflowRunner()
+    var dockAlerts=Set<String>()
+    #if TESTING
+    let layoutKey = "workspaceTest." + (ProcessInfo.processInfo.environment["FLUX_TEST_LAYOUT"] ?? UUID().uuidString)
+    #else
+    let layoutKey = "workspaceLayout.v1"
+    #endif
+    #if TESTING
+    var profileKey:String {layoutKey+".profiles"}
+    #else
+    let profileKey="profiles"
+    #endif
+    var sshKey:String { layoutKey+".ssh" }
+    var sshProfiles:String { UserDefaults.standard.string(forKey:sshKey) ?? "[]" }
     let index = Bundle.main.url(forResource:"index",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification:Notification) {
         let config = WKWebViewConfiguration()
@@ -35,9 +49,25 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         let app = submenu("Flux")
         app.addItem(withTitle:"Завершить Flux",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let terminal = submenu("Терминал")
-        for (i,pair) in [("Новая вкладка","t"),("Закрыть вкладку","w"),("Поиск","f"),("Ассистент","j"),("История","y"),("Очистить","k"),("Настройки",","),("Увеличить","="),("Уменьшить","-"),("Исходный размер","0")].enumerated() {
+        for (i,pair) in [("Новая вкладка","t"),("Закрыть панель или вкладку","w"),("Поиск","f"),("Ассистент","j"),("История","y"),("Очистить","k"),("Настройки",","),("Увеличить","="),("Уменьшить","-"),("Исходный размер","0")].enumerated() {
             let item = terminal.addItem(withTitle:pair.0,action:#selector(shortcut(_:)),keyEquivalent:pair.1)
             item.tag = i
+            item.target = self
+        }
+        terminal.addItem(.separator())
+        let workspaceItems:[(String,String,NSEvent.ModifierFlags)] = [
+            ("Разделить справа","d",.command),("Разделить снизу","d",[.command,.shift]),
+            ("Следующая панель","]",[.command,.option]),("Предыдущая панель","[",[.command,.option]),
+            ("Рабочие пространства","k",[.command,.shift]),("Серверы SSH","s",[.command,.shift]),
+            ("Редактор файлов","e",[.command,.shift]),("Сохранить файл","s",.command),
+            ("Палитра команд","p",.command),("Центр автоматизации","r",[.command,.shift]),
+            ("Мониторинг серверов","m",[.command,.shift]),
+            ("Инфраструктура","i",[.command,.shift]),
+            ("Git-центр","g",[.command,.shift])]
+        for (i,pair) in workspaceItems.enumerated() {
+            let item = terminal.addItem(withTitle:pair.0,action:#selector(shortcut(_:)),keyEquivalent:pair.1)
+            item.keyEquivalentModifierMask = pair.2
+            item.tag = 10+i
             item.target = self
         }
         let edit = submenu("Правка")
@@ -57,9 +87,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         decisionHandler(action.request.url == index ? .allow : .cancel)
     }
     func windowShouldClose(_ sender:NSWindow)->Bool {
-        if shells.isEmpty {return true}
         let alert = NSAlert()
         alert.messageText = "Завершить все сеансы терминала?"
+        alert.informativeText = "Несохранённые изменения в редакторе будут потеряны."
         alert.addButton(withTitle:"Завершить")
         alert.addButton(withTitle:"Отмена")
         return alert.runModal() == .alertFirstButtonReturn
@@ -68,7 +98,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         window.isVisible && !windowShouldClose(window) ? .terminateCancel : .terminateNow
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
-    func applicationWillTerminate(_ notification:Notification) { shells.values.forEach{$0.stop()} }
+    func applicationWillTerminate(_ notification:Notification) { workflows.stopAll(); shells.values.forEach{$0.stop()} }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping(Any?,String?)->Void) {
         guard message.frameInfo.isMainFrame, web.url == index, let b = message.body as? Object, let op = b["op"] as? String else {replyHandler(nil,"Access denied"); return}
         let id = b["id"] as? Int ?? 0
@@ -76,11 +106,78 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         let text = b["text"] as? String ?? ""
         do {
             switch op {
-            case "open":
-                shells[id] = try Terminal(rows,cols) { [weak self] data in
+            case "infraHistory":
+                replyHandler(UserDefaults.standard.string(forKey:layoutKey+".infra"),nil)
+                return
+            case "infraRecord":
+                guard text.utf8.count<=500_000 else {throw Failure("Журнал переполнен.")}
+                UserDefaults.standard.set(text,forKey:layoutKey+".infra")
+            case "monitorLoad":
+                replyHandler(UserDefaults.standard.string(forKey:layoutKey+".monitor"),nil)
+                return
+            case "monitorSave":
+                guard text.utf8.count<1024 else {throw Failure("Проверьте параметры мониторинга.")}
+                UserDefaults.standard.set(text,forKey:layoutKey+".monitor")
+            case "monitorStream":
+                try workflows.start(id,b,profiles:sshProfiles,stream:{ [weak self] chunk in
+                    self?.web.evaluateJavaScript("window.monitorChunk?.(\(id),'\(chunk)')")
+                },reply:replyHandler)
+                return
+            case "workflowLoad":
+                replyHandler(UserDefaults.standard.string(forKey:layoutKey+".workflows"),nil)
+                return
+            case "workflowSave":
+                guard text.utf8.count<=1_000_000 else {throw Failure("Библиотека слишком большая. Удалите ненужные сценарии.")}
+                UserDefaults.standard.set(text,forKey:layoutKey+".workflows")
+            case "workflowRun","monitorPoll","infraRead","infraWrite","gitRead","gitWrite":
+                try workflows.start(id,b,profiles:sshProfiles,reply:replyHandler)
+                return
+            case "workflowStop": workflows.stop(id)
+            case "workflowAlert","monitorAlert":
+                if text.isEmpty {dockAlerts.remove(op)} else {dockAlerts.insert(op)}
+                NSApp.dockTile.badgeLabel = dockAlerts.isEmpty ? nil : "!"
+                if !text.isEmpty && !NSApp.isActive {NSApp.requestUserAttention(.informationalRequest)}
+            case "loadSSH":
+                replyHandler(sshProfiles,nil)
+                return
+            case "importSSH":
+                replyHandler(try sshAliases(),nil)
+                return
+            case "saveSSH":
+                let list = try SSHProfile.parse(text)
+                UserDefaults.standard.set(String(decoding:try JSONEncoder().encode(list),as:UTF8.self),forKey:sshKey)
+            case "loadLayout":
+                replyHandler(UserDefaults.standard.string(forKey:layoutKey),nil)
+                return
+            case "saveLayout":
+                UserDefaults.standard.set(text,forKey:layoutKey)
+            case "cwd":
+                guard let shell = shells[id] else { throw Failure("Сеанс уже закрыт.") }
+                replyHandler(processCwd(shell.pid,fallback:""),nil)
+                return
+            case "open","connectSSH":
+                var ssh:SSHProfile?
+                if op=="connectSSH" {
+                    guard let key=b["profileID"] as? String,
+                          let item=try SSHProfile.parse(sshProfiles).first(where:{$0.id==key})
+                    else {throw Failure("Профиль SSH не найден.")}
+                    ssh=item
+                }
+                #if TESTING
+                var directory = FileManager.default.currentDirectoryPath+"/dist/test-home"
+                #else
+                var directory = NSHomeDirectory()
+                #endif
+                if text.hasPrefix("/"), !text.utf8.contains(0), FileManager.default.isExecutableFile(atPath:text) {
+                    var folder:ObjCBool = false
+                    if FileManager.default.fileExists(atPath:text,isDirectory:&folder), folder.boolValue { directory = text }
+                }
+                shells[id] = try Terminal(rows,cols,directory:directory,ssh:ssh) { [weak self] data in
                     if data == nil { self?.shells[id] = nil }
                     self?.web.evaluateJavaScript("window.output(\(id),'\(data ?? "")')")
                 }
+                replyHandler(directory,nil)
+                return
             case "endScope": shells[id]?.agentRoot = nil
             case "target", "execute", "remoteExecute", "scope":
                 guard let shell = shells[id] else { throw Failure("Сеанс уже закрыт.") }
@@ -118,10 +215,13 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                 }
                 return
             case "save":
-                let base = try api.endpoint(b["base"] as? String ?? "")
-                if let token = b["token"] as? String { _ = try api.key(base,update:token) }
-                UserDefaults.standard.set(text,forKey:"profiles")
+                if let address=b["base"] as? String {
+                    let base=try api.endpoint(address)
+                    if let token=b["token"] as? String { _ = try api.key(base,update:token) }
+                }
+                UserDefaults.standard.set(text,forKey:profileKey)
             case "load":
+                if let saved=UserDefaults.standard.string(forKey:profileKey){replyHandler(saved,nil);return}
                 #if TESTING
                 if let port=ProcessInfo.processInfo.environment["FLUX_MOCK_PORT"], Int(port) != nil {
                     let profile = ["base":"http://127.0.0.1:\(port)/v1","model":"test"]
@@ -130,7 +230,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                     return
                 }
                 #endif
-                replyHandler(UserDefaults.standard.string(forKey:"profiles") ?? "",nil);return
+                replyHandler(UserDefaults.standard.string(forKey:profileKey) ?? "",nil);return
             case "cancel": requests[id]?.cancel()
             case "complete":
                 guard let shell = shells[id] else { replyHandler(["start":0,"end":0,"words":[String]()],nil); return }
@@ -138,21 +238,30 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                 let path = (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")+":/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin"
                 replyHandler(completeInput(text, cursor: cursor, cwd: processCwd(shell.pid), path: path), nil)
                 return
-            case "fs_list","fs_read","fs_write":
+            case "adminFile":
+                guard let shell=shells[id],let root=shell.agentRoot,b["root"] as? String==root,
+                      b["target"] as? Int32==shell.pid,commandTarget(shell.fd,shell.pid)==shell.pid,
+                      let path=b["path"] as? String, text.utf8.count<=120000 else {throw Failure("Область задачи изменилась.")}
+                _ = try agentPath(path,root:root)
+                try runLocalChange(text,root:root,reply:replyHandler)
+                return
+            case "fs_list","fs_read":
                 guard let shell = shells[id], let root = shell.agentRoot,
                       commandTarget(shell.fd,shell.pid) == shell.pid else { throw Failure("Сеанс изменился.") }
                 let path = try agentPath(text,root:root)
                 if op == "fs_list" { replyHandler(try fsList(path,cwd:root),nil) }
-                else if op == "fs_read" { replyHandler(try fsRead(path,cwd:root),nil) }
-                else {
-                    guard let content = b["content"] as? String else { throw Failure("Нет содержимого файла.") }
-                    replyHandler(try fsWrite(path,cwd:root,content:content),nil)
-                }
+                else {replyHandler(try fsRead(path,cwd:root),nil)}
                 return
             case "chat","models":
                 requests[id] = Task { @MainActor in
                     defer { requests[id] = nil }
-                    do { let value = try await api.request(b); replyHandler(value,nil) }
+                    do {
+                        let value = try await api.request(b) { [weak self] chunk in
+                            let data=Data(chunk.utf8).base64EncodedString()
+                            self?.web.evaluateJavaScript("window.fluxDelta?.(\(id),'\(data)')")
+                        }
+                        replyHandler(value,nil)
+                    }
                     catch { replyHandler(nil,error.localizedDescription) }
                 }
                 return

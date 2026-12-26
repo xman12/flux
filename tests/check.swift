@@ -7,15 +7,75 @@ import WebKit
             func js(_ script:String) async throws -> String {
                 try await app.web.evaluateJavaScript(script) as? String ?? ""
             }
+            func typeCommand(_ command:String) async throws {
+                for ch in command {
+                    let literal = String(decoding:try JSONEncoder().encode(String(ch)),as:UTF8.self)
+                    _ = try await js("pasteInput("+literal+"); true")
+                    try await Task.sleep(nanoseconds:25_000_000)
+                }
+                _ = try await js("document.querySelector('.selected .xterm textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}))")
+            }
             func check(_ expression:String) async throws {
                 for _ in 0..<90 {
                     if try await js("String(Boolean("+expression+"))") == "true" {return}
                     try await Task.sleep(nanoseconds:100_000_000)
                 }
+                _ = try? await js("if(document.querySelector('.managed.selected'))document.querySelector('#attach').click();true")
+                print(try await js("JSON.stringify(['.git-foot','#gitReview','.git-content','.ops-foot','#infraDialog','.ops-main','.mon-status','.mon-detail','#monDialog','.wf-error','.wf-info','.wf-content','#fileStatus','#fileReview','#notice','#probeResult','#profile','#roleSummary'].map(s=>document.querySelector(s)?.textContent))"))
+                print(try await js("JSON.stringify([document.querySelector('.managed.selected')?document.querySelector('#preview textarea')?.value.slice(-420):'',document.querySelector('#sshError')?.textContent,document.querySelector('.selected .ssh-banner')?.textContent,Array.from(document.querySelectorAll('.managed.selected .xterm-rows>div')).map(e=>e.textContent).join(' ').trim().slice(-420)])"))
                 print(try await js("JSON.stringify(['#destination','#runError','#status','#manualStatus'].map(s=>document.querySelector(s)?.textContent))+' MSG:'+(document.querySelector('#messages')?.textContent||'').slice(-700)+' JSERR:'+(window.__jsError||'none')"))
                 throw Failure("UI timeout: "+expression)
             }
             try await check("document.querySelector('#dir')?.textContent.includes('/')")
+            if ProcessInfo.processInfo.environment["FLUX_RESTORE_CHECK"]=="1" {
+                try await check("document.querySelectorAll('#terminals .pane').length===5 && document.querySelector('.branch.y>.pane:first-child.selected .flux-root')?.hidden && document.querySelector('#dir').textContent==='/private/tmp'")
+                try await check("document.querySelector('.branch.x>.divider').getAttribute('aria-valuenow')==='55' && !document.querySelector('.block.done')")
+                try await check("Array.from(document.querySelectorAll('.branch .pane-path')).every(p=>p.title==='/private/tmp')")
+                try await check("document.querySelector('#profile').textContent.includes('stream-demo') && document.querySelector('#roleSummary').textContent.includes('agent-demo')")
+                guard app.shells.count==4,app.shells.values.filter({processCwd($0.pid)=="/private/tmp"}).count==3 else {throw Failure("Incorrect restored shell directories")}
+                try await check("document.querySelector('.managed .ssh-banner.offline button').textContent==='Подключить'")
+                _ = try await js("document.querySelectorAll('nav>button:not([hidden])')[2].querySelector('button').click();true")
+                try await check("document.querySelectorAll('.pane').length===4 && !document.querySelector('.managed')")
+                print("PASS SSH layout is restored offline without opening connections")
+                _ = try await js("window.shortcut(1);document.querySelector('#close .primary').click();true")
+                try await check("document.querySelectorAll('.pane').length===3 && !document.querySelector('.branch.y')")
+                _ = try await js("document.querySelector('#spaces').click();document.querySelectorAll('.space-entry')[1].querySelector('.remove').click();document.querySelector('#close .primary').click();true")
+                try await check("document.querySelector('#spaces span').textContent==='Основное' && document.querySelectorAll('.pane').length===3")
+                _ = try await js("window.shortcut(19)")
+                try await check("document.querySelector('#wfName')?.value==='Проверка серверов'")
+                _ = try await js("document.querySelector('.wf-head button:nth-of-type(3)').click()")
+                try await check("document.querySelectorAll('.wf-card').length===2&&!document.querySelector('.wf-preview')")
+                _ = try await js("document.querySelector('#automation').close()")
+                _ = try await js("window.shortcut(20);document.querySelector('#monSettings').click()")
+                try await check("document.querySelector('#monDialog input').value==='72'&&!document.querySelector('.mon-live')")
+                _ = try await js("document.querySelector('#monDialog').close();document.querySelector('#monitor').close()")
+                _ = try await js("window.shortcut(21)")
+                try await check("document.querySelector('.ops-side [data-page=history]')&&!document.querySelector('.ops-body').inert")
+                _ = try await js("document.querySelector('.ops-side [data-page=history]').click()")
+                try await check("document.querySelector('.ops-main').textContent.includes('Запустить web.service')&&!document.querySelector('.ops-main').textContent.includes('started-fixture')")
+                _ = try await js("document.querySelector('#infraClose').click()")
+                print("PASS infrastructure history restored without command output")
+                print("PASS monitoring thresholds restored without automatic connections")
+                print("PASS workflow library and journal restoration without output")
+                print("PASS independent panes, workspace switching, restart, cwd, focus, ratio, view mode and collapse")
+                _ = try await js("""
+                    document.querySelector('#spaces').click()
+                    document.querySelector('.space-entry [title="Переименовать"]').click()
+                    document.querySelector('#spaceName').value='Проект'
+                    document.querySelector('#spaceSubmit').click()
+                    document.querySelector('.space-entry [title="Скопировать раскладку"]').click()
+                    document.querySelector('#spaceSubmit').click()
+                    true
+                    """)
+                try await check("document.querySelector('#spaces span').textContent==='Проект · копия' && document.querySelectorAll('.pane').length===6 && document.querySelectorAll('.tab-layout:not([hidden]) .pane').length===2")
+                print("PASS workspace rename and independent copy")
+                app.shells.values.forEach{$0.stop()}
+                UserDefaults.standard.removeObject(forKey:app.profileKey)
+                UserDefaults.standard.removeObject(forKey:app.sshKey)
+                UserDefaults.standard.removeObject(forKey:app.layoutKey)
+                UserDefaults.standard.synchronize()
+                exit(0)
+            }
             _ = try await js("document.querySelector('#settings').click(); document.querySelector('#refresh').click()")
             try await check("document.querySelector('#models').options.length===4")
             _ = try await js("""
@@ -29,6 +89,119 @@ import WebKit
             _ = try await js("document.querySelector('#prefs .heading button').click()")
             print("PASS model selector and single-model response")
             let first = app.shells.values.first!
+            _ = try await js("var wf=q=>document.querySelector(q);window.shortcut(18)")
+            try await check("wf('#palette[open] input')")
+            _ = try await js("wf('#palette button').click();wf('#wfAI').click();wf('#flowPopup textarea').value='example';wf('#wfGenerate').click()")
+            try await check("wf('#wfSource')?.value==='echo {{word}}'")
+            _ = try await js("wf('.wf-targets input').click();wf('#wfSave').click()")
+            try await check("wf('.wf-info').textContent==='Сохранено'")
+            _ = try await js("wf('#wfSchedule').click();wf('#flowPopup input').value='sample';wf('#wfConfirm').click()")
+            try await check("wf('.wf-content').textContent.includes('Следующий запуск')")
+            _ = try await js("wf('.wf-head button:nth-of-type(2)').click();wf('.wf-card button:last-child').click()")
+            try await check("!wf('.wf-card')")
+            _ = try await js("wf('.wf-head button').click();wf('#wfRun').click();wf('#flowPopup input').value='workflow-ok';wf('#wfConfirm').click()")
+            try await check("wf('.wf-state')?.textContent==='Успешно'&&wf('.wf-preview')?.textContent.includes('workflow-ok')")
+            _ = try await js("""
+              wf('.wf-head button').click();wf('#wfSchedule').click()
+              wf('#flowPopup input').value='clock-ok'
+              var due=new Date(Date.now()+3000)
+              wf('#flowPopup input[type=datetime-local]').value=new Date(+due-due.getTimezoneOffset()*60000).toISOString().slice(0,19)
+              wf('#wfConfirm').click()
+              true
+              """)
+            try await check("!wf('#flowPopup').open")
+            _ = try await js("wf('.wf-head button:nth-of-type(3)').click()")
+            try await check("wf('.wf-state')?.textContent==='Успешно'&&wf('.wf-preview')?.textContent.includes('clock-ok')")
+            _ = try await js("wf('.wf-head button').click();wf('#wfSource').value='sleep 15';wf('#wfSource').dispatchEvent(new Event('input',{bubbles:true}));wf('#wfSave').click()")
+            try await check("wf('.wf-info').textContent==='Сохранено'")
+            _ = try await js("wf('#wfRun').click();wf('#wfConfirm').click()")
+            try await check("wf('#wfStop')&&wf('.wf-card')")
+            _ = try await js("wf('#wfStop').click()")
+            try await check("wf('.wf-state')?.textContent==='Остановлено'")
+            print("PASS workflow timer execution and process cancellation")
+            _ = try await js("wf('.wf-head button').click();wf('#wfSource').value='false\\necho unreachable';wf('#wfSource').dispatchEvent(new Event('input',{bubbles:true}));wf('#wfSave').click()")
+            try await check("wf('.wf-info').textContent==='Сохранено'")
+            _ = try await js("wf('#wfRun').click();wf('#wfConfirm').click()")
+            try await check("wf('.wf-state')?.textContent==='Ошибка'&&document.querySelectorAll('.wf-card').length===1")
+            _ = try await js("wf('#automation').close()")
+            print("PASS workflow palette, generation, schedule, parameters, local run, failure journal")
+            let gitFixture=ProcessInfo.processInfo.environment["FLUX_GIT_FIXTURE"]!
+            let gitLiteral=String(decoding:try JSONEncoder().encode(gitFixture),as:UTF8.self)
+            _ = try await js("window.shortcut(22);wf('#gitDir').value="+gitLiteral+";wf('#gitOpen').click()")
+            try await check("wf('#gitResolve')&&!wf('.git-area').inert")
+            _ = try await js("wf('#gitResolve').click()")
+            try await check("wf('#fileReview[open] input')?.value.includes('конфликт')")
+            _ = try await js("wf('#fileReview .primary').click()")
+            try await check("wf('#fileReview .diff-add')?.textContent.includes('combined')")
+            _ = try await js("wf('#fileReview .primary').click();window.shortcut(17)")
+            try await check("wf('#fileStatus').textContent.includes('Сохранено')")
+            _ = try await js("wf('#fileBack').click()")
+            try await check("!wf('#filesView').open&&!wf('.git-area').inert&&wf('.git-diff').textContent.includes('combined')")
+            _ = try await js("wf('[data-git=stage]').click()")
+            try await check("wf('#gitReview[open] #gitConfirm')")
+            _ = try await js("wf('#gitConfirm').click()")
+            try await check("wf('[data-git=unstage]')&&!wf('.git-area').inert&&!wf('#gitReview').open")
+            _ = try await js("wf('#gitGenerate').click()")
+            try await check("wf('#gitReview[open] textarea')?.value.includes('combined')")
+            _ = try await js("wf('#gitReview .primary').click()")
+            try await check("wf('#gitMessage').value==='Merge combined config'")
+            let gitPic=WKSnapshotConfiguration()
+            gitPic.snapshotWidth=920
+            let gitShot=try await app.web.takeSnapshot(configuration:gitPic)
+            if let tiff=gitShot.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:"dist/flux-git.png"))
+            }
+            _ = try await js("wf('#gitCommit').click()")
+            try await check("wf('#gitReview[open] #gitConfirm')")
+            _ = try await js("wf('#gitConfirm').click()")
+            try await check("wf('#gitReview[open] pre')?.textContent.includes('Merge combined config')&&!wf('.git-area').inert")
+            _ = try await js("wf('#gitReview .row button').click();wf('.git-tabs button:nth-child(4)').click()")
+            try await check("wf('.git-log')?.textContent.includes('Merge combined config')")
+            _ = try await js("wf('.git-tabs button:nth-child(3)').click()")
+            try await check("wf('.git-rows')?.textContent.includes('feature')&&!wf('.git-area').inert")
+            _ = try await js("wf('#gitClose').click()")
+            print("PASS Git UI conflict, AI draft and save, stage, generated commit, graph and branches")
+            let editorPath=FileManager.default.currentDirectoryPath+"/dist/test-home/editor-"+UUID().uuidString+".py"
+            let editorName=URL(fileURLWithPath:editorPath).lastPathComponent
+            try "print(1)".write(toFile:editorPath,atomically:true,encoding:.utf8)
+            _ = try await js("var fe=q=>document.querySelector(q), feFile=()=>fe('.file-tree button[title$=\"/"+editorName+"\"]'); fe('#files').click()")
+            try await check("feFile()")
+            _ = try await js("feFile().click()")
+            try await check("fe('.cm-line span')&&fe('.cm-lineNumbers')&&fe('.cm-content').textContent.includes('print(1)')")
+            _ = try await js("window.shortcut(2)")
+            try await check("fe('.cm-search input[name=replace]')")
+            _ = try await js("fe('.cm-search button[name=close]').click(); fe('#fileAI').click(); fe('#fileReview input').value='change'; fe('#fileReview .primary').click()")
+            try await check("fe('#fileReview .diff-add')?.textContent.includes('print(2)')")
+            _ = try await js("fe('#fileReview .primary').click()")
+            try await check("!fe('#fileSave').disabled&&fe('.cm-content').textContent.includes('print(2)')")
+            _ = try await js("fe('.file-side button').click();fe('#fileReview input').value='example/new.yml';fe('#fileReview .primary').click()")
+            try await check("document.querySelectorAll('.file-tab').length===2&&fe('.file-tools select').value==='YAML'")
+            _ = try await js("fe('.file-tab button').click()")
+            try await check("fe('.cm-content').textContent.includes('print(2)')")
+            let filePicture=WKSnapshotConfiguration()
+            filePicture.snapshotWidth=920
+            let fileSnap=try await app.web.takeSnapshot(configuration:filePicture)
+            if let tiff=fileSnap.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:"dist/flux-editor.png"))
+            }
+            _ = try await js("fe('#fileBack').click(); window.shortcut(16)")
+            try await check("feFile()&&!fe('.file-body').inert&&fe('.cm-content').textContent.includes('print(2)')")
+            guard try String(contentsOfFile:editorPath,encoding:.utf8)=="print(1)" else {throw Failure("editor wrote before save")}
+            _ = try await js("window.shortcut(17)")
+            try await check("fe('#fileStatus').textContent.includes('Сохранено')")
+            guard try String(contentsOfFile:editorPath,encoding:.utf8)=="print(2)" else {throw Failure("editor save")}
+            _ = try await js("fe('#fileVersions').click()")
+            try await check("fe('.file-history button')")
+            _ = try await js("fe('.file-history button').click()")
+            try await check("fe('#fileReview .diff-add')?.textContent.includes('print(1)')")
+            _ = try await js("fe('#fileReview .primary').click();window.shortcut(17)")
+            try await check("fe('#fileStatus').textContent.includes('Сохранено')")
+            guard try String(contentsOfFile:editorPath,encoding:.utf8)=="print(1)" else {throw Failure("editor restore")}
+            _ = try await js("window.shortcut(1);window.shortcut(1);fe('#fileReview .primary').click()")
+            try await check("!fe('.file-body').inert&&!fe('.file-tab')")
+            _ = try await js("fe('#fileBack').click()")
+            print("PASS editor highlighting, search panel, AI review, draft, save and backup restore")
+
             first.input("echo API_KEY=secret_value; printf 'flux-%d\\n' 42\r")
             try await Task.sleep(nanoseconds:500_000_000)
             _ = try await js("document.querySelector('#history').click()")
@@ -161,7 +334,7 @@ import WebKit
                 window.pasteInput = value=>{
                     const e=new Event('paste',{bubbles:true,cancelable:true})
                     Object.defineProperty(e,'clipboardData',{value:{getData:()=>value}})
-                    document.querySelector('.xterm textarea').dispatchEvent(e)
+                    document.querySelector('.selected .xterm textarea').dispatchEvent(e)
                 }
                 window.screenEnds = value=>{
                     document.querySelector('#attach').click()
@@ -195,20 +368,26 @@ import WebKit
                 first.input("/usr/bin/ssh -F /dev/null -tt -oBatchMode=yes -oStrictHostKeyChecking=yes -oUserKnownHostsFile='"+known+"' -p "+port+" "+user+"@127.0.0.1\r")
                 try await check("screenEnds('test@loopback:~$')")
                 print("OpenSSH target",commandTarget(first.fd,first.pid))
-                _ = try await js("""
-                    window.typeCommand=async command=>{
-                        for(const ch of command){
-                            pasteInput(ch)
-                            await new Promise(resolve=>setTimeout(resolve,25))
-                        }
-                        document.querySelector('.xterm textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}))
-                    }
-                    void typeCommand('echo ssh-first')
-                    """)
+                try await typeCommand("echo ssh-first")
                 try await check("screenEnds('loopback ➤')")
                 try await check("document.querySelector('#messages').textContent.includes('checked ssh-first')")
-                _ = try await js("void typeCommand('echo ssh-second')")
+                try await typeCommand("echo ssh-second")
                 try await check("document.querySelector('#messages').textContent.includes('checked ssh-second')")
+                _ = try await js("fe('#files').click()")
+                try await check("fe('#fileReview[open] .primary')")
+                _ = try await js("fe('#fileReview .primary').click()")
+                try await check("feFile()")
+                _ = try await js("feFile().click()")
+                try await check("fe('.cm-content')?.textContent.includes('print(1)')")
+                _ = try await js("window.shortcut(2)")
+                try await check("fe('.cm-search input[name=replace]')")
+                _ = try await js("fe('.cm-search input[name=search]').value='1';fe('.cm-search input[name=replace]').value='3';fe('.cm-search input[name=replace]').dispatchEvent(new Event('change'));fe('.cm-search button[name=replaceAll]').click()")
+                try await check("fe('.cm-content').textContent.includes('print(3)')")
+                _ = try await js("window.shortcut(17)")
+                try await check("fe('#fileStatus').textContent.includes('Сохранено')")
+                guard try String(contentsOfFile:editorPath,encoding:.utf8)=="print(3)" else {throw Failure("editor SSH save")}
+                _ = try await js("fe('#fileBack').click()")
+                print("PASS OpenSSH editor tree, read, replace all and save")
                 _ = try await js("""
                     var a=document.querySelector('#agent'); if(!a.checked)a.click()
                     var au=document.querySelector('#agentAuto'); if(!au.checked)au.click()
@@ -301,6 +480,47 @@ import WebKit
             _ = try await js("document.querySelector('#acAllow').click();true")
             try await check("!JSON.parse(window.__fluxDebug()).running && !document.querySelector('#messages').textContent.includes('Прервать в терминале')")
             print("PASS scoped permission, cancellation and confirmed interruption")
+            let servicePath=FileManager.default.currentDirectoryPath+"/dist/test-home/flux-service-test.conf"
+            try "mode=old\n".write(toFile:servicePath,atomically:true,encoding:.utf8)
+            _ = try await js("""
+                document.querySelector('#serviceSettings').click()
+                document.querySelector('#production').checked=true
+                document.querySelector('#servicePreset').value='custom'
+                document.querySelector('#servicePath').value='flux-service-test.conf'
+                document.querySelector('#serviceCheck').value='grep -q ^mode= flux-service-test.conf'
+                document.querySelector('#serviceApply').value='cp flux-service-test.conf flux-service-test.live'
+                document.querySelector('#serviceHealth').value='cmp flux-service-test.conf flux-service-test.live'
+                document.querySelector('#serviceDialog .primary').click()
+                agentTask('admin-change')
+                true
+                """)
+            try await check("document.querySelector('#messages').textContent.includes('Запись запрещена') && !JSON.parse(window.__fluxDebug()).agent")
+            guard try String(contentsOfFile:servicePath,encoding:.utf8)=="mode=old\n" else {throw Failure("Read only mode failed")}
+            _ = try await js("""
+                var accessMode=document.querySelector('#access')
+                accessMode.value='confirm'
+                accessMode.dispatchEvent(new Event('change'))
+                agentTask('admin-change')
+                true
+                """)
+            try await check("document.querySelector('#agentConfirm').open && document.querySelector('#acTitle').textContent.includes('план') && document.querySelector('#acAlways').parentElement.hidden")
+            _ = try await js("document.querySelector('#acAllow').click();true")
+            try await check("document.querySelector('#agentConfirm').open && document.querySelector('.diff-del')?.textContent.includes('mode=old') && document.querySelector('.diff-add')?.textContent.includes('mode=new')")
+            let diffPic=WKSnapshotConfiguration()
+            diffPic.snapshotWidth=920
+            let diffSnap=try await app.web.takeSnapshot(configuration:diffPic)
+            if let tiff=diffSnap.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/dist/flux-admin.png"))
+            }
+            _ = try await js("document.querySelector('#acAllow').click();true")
+            try await check("document.querySelector('#messages').textContent.includes('admin-verified') && !JSON.parse(window.__fluxDebug()).agent")
+            guard try String(contentsOfFile:servicePath,encoding:.utf8)=="mode=new\n" else {throw Failure("Deployment failed")}
+            _ = try await js("Array.from(document.querySelectorAll('.change-card button')).at(-1).click();true")
+            try await check("document.querySelector('#agentConfirm').open && document.querySelector('.diff-add')?.textContent.includes('mode=old')")
+            _ = try await js("document.querySelector('#acAllow').click();true")
+            try await check("document.querySelector('#messages').textContent.includes('Откат проверен') && !JSON.parse(window.__fluxDebug()).agent")
+            guard try String(contentsOfFile:servicePath,encoding:.utf8)=="mode=old\n" else {throw Failure("Rollback failed")}
+            print("PASS production read-only enforcement, plan, exact diff, deployment and manual rollback")
             let snap2 = try await app.web.takeSnapshot(configuration: WKSnapshotConfiguration())
             if let tiff = snap2.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
                 try png.write(to: URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/dist/flux-agent.png"))
@@ -309,6 +529,265 @@ import WebKit
             try await check("document.querySelectorAll('nav > button').length===2")
             guard app.shells.count == 2 else {throw Failure("Expected two shells")}
             print("PASS WebKit, zsh, command output and tabs")
+            // Test independent PTYs, two split directions and an application
+            // restart with all prior processes closed. A unique key isolates the test layout.
+            try await check("document.querySelector('.pane.selected .pane-path').title.startsWith('/')")
+            let second=app.shells.values.first(where:{$0 !== first})!
+            second.input("cd /private/tmp\r")
+            try await check("document.querySelector('#dir').textContent==='/private/tmp'")
+            try await check("document.querySelector('.pane.selected .pane-path').title==='/private/tmp'")
+            _ = try await js("document.querySelector('#splitRight').click();true")
+            try await check("document.querySelectorAll('.branch.x .pane').length===2 && document.querySelector('#dir').textContent==='/private/tmp'")
+            _ = try await js("window.shortcut(11);true")
+            try await check("document.querySelectorAll('.branch.y .pane').length===2 && document.querySelector('#dir').textContent==='/private/tmp'")
+            try await check("Array.from(document.querySelectorAll('.branch .pane')).every(e=>e.clientWidth>=230 && e.clientHeight>=150)")
+            guard app.shells.count==4 else {throw Failure("Expected four independent PTYs")}
+            _ = try await js("""
+                var sep=document.querySelector('.branch.x>.divider')
+                sep.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
+                window.shortcut(13)
+                true
+                """)
+            try await check("document.querySelector('.branch.y>.pane:first-child').classList.contains('selected') && document.querySelector('.branch.x>.divider').getAttribute('aria-valuenow')==='55'")
+            _ = try await js("""
+                var mac=document.querySelector('#mac');if(mac.checked)mac.click()
+                var ta=document.querySelector('.selected .editor-ta')
+                ta.value='echo pane-unique'
+                ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+                true
+                """)
+            try await check("document.querySelector('.selected .block.done')?.textContent.includes('pane-unique') && !document.querySelector('.branch.x>.pane').textContent.includes('pane-unique')")
+            _ = try await js("document.querySelector('#spaces').click();document.querySelector('#spaceName').value='Серверы';document.querySelector('#spaceSubmit').click();true")
+            try await check("document.querySelector('#spaces span').textContent==='Серверы' && document.querySelectorAll('nav>button:not([hidden])').length===1")
+            guard app.shells.count==5 else {throw Failure("Workspace switch closed running PTYs")}
+            _ = try await js("document.querySelector('#spaces').click();document.querySelector('.space-open').click();true")
+            try await check("document.querySelector('.selected .block.done')?.textContent.includes('pane-unique')")
+            _ = try await js("""
+                window.modelCopy=(id,name)=>{
+                  document.querySelector('#copyProvider').click()
+                  document.querySelector('#profileName').value=name
+                  document.querySelector('#model').value=id
+                  document.querySelector('#model').dispatchEvent(new Event('input'))
+                }
+                document.querySelector('#settings').click()
+                modelCopy('stream-demo','Чат по сети')
+                document.querySelector('#includeUsage').click()
+                document.querySelector('#probe').click()
+                true
+                """)
+            try await check("document.querySelectorAll('#probeResult .ok').length===3")
+            let picture=WKSnapshotConfiguration()
+            picture.snapshotWidth=920
+            let modelSnap=try await app.web.takeSnapshot(configuration:picture)
+            if let tiff=modelSnap.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/dist/flux-models.png"))
+            }
+            _ = try await js("document.querySelector('#saveProfile').click();true")
+            try await check("!document.querySelector('#routesForm').hidden")
+            for name in ["auto-demo","agent-demo"] {
+                _ = try await js("document.querySelector('#editModels').click();modelCopy('"+name+"','"+name+"');document.querySelector('#saveProfile').click();true")
+                try await check("!document.querySelector('#routesForm').hidden && document.querySelector('#notice').textContent.includes('"+name+"')")
+            }
+            _ = try await js("""
+                var scope=document.querySelector('#routeScope')
+                scope.value='pane'
+                scope.dispatchEvent(new Event('change'))
+                for(const role of ['chat','auto','agent']){
+                    const s=document.querySelector('#route-'+role)
+                    s.value=Array.from(s.options).find(o=>o.text.includes((role==='chat'?'stream':role)+'-demo')).value
+                }
+                document.querySelector('#routesForm .primary').click()
+                true
+                """)
+            try await check("!document.querySelector('#prefs').open && document.querySelector('#profile').textContent.includes('stream-demo')")
+            _ = try await js("agentTask('test-stream');true")
+            try await check("document.querySelector('.stream-answer')?.textContent.includes('Поток начался')")
+            try await check("document.querySelector('#messages').textContent.includes('и завершён') && document.querySelector('#messages').textContent.includes('$0.00042')")
+            _ = try await js("agentTask('slow-stream');true")
+            try await check("document.querySelector('.stream-answer')?.textContent.includes('Поток начался')")
+            _ = try await js("document.querySelector('#send').click();true")
+            try await check("!document.querySelector('.stream-answer') && document.querySelector('#send').title==='Отправить'")
+            _ = try await js("""
+                document.querySelector('#agent').click()
+                agentTask('agent-routing')
+                true
+                """)
+            try await check("document.querySelector('#messages').textContent.includes('agent-routing-ok')")
+            _ = try await js("""
+                document.querySelector('#agent').click()
+                var mac=document.querySelector('#mac');if(!mac.checked)mac.click()
+                var ta=document.querySelector('.selected .editor-ta')
+                ta.value='echo auto-routing'
+                ta.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+                true
+                """)
+            try await check("document.querySelector('#messages').textContent.includes('auto-routing-ok')")
+            _ = try await js("document.querySelector('#settings').click();document.querySelector('#statsTab').click();true")
+            try await check("document.querySelectorAll('.stats-card').length===3")
+            _ = try await js("document.querySelector('#prefs .heading button').click();true")
+            print("PASS model profiles, diagnostics, streaming, cancellation, per-pane chat/agent/auto roles and statistics")
+            let workspaceSnap=try await app.web.takeSnapshot(configuration: WKSnapshotConfiguration())
+            if let tiff=workspaceSnap.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/dist/flux-workspace.png"))
+            }
+            _ = try await js("document.querySelector('#viewmode').click();true")
+            try await check("document.querySelector('.selected .flux-root').hidden")
+            try await Task.sleep(nanoseconds:300_000_000)
+            guard let saved=UserDefaults.standard.string(forKey:app.layoutKey),saved.contains("/private/tmp"),!saved.contains("pane-unique"),!saved.contains("agent-done")
+                else {throw Failure("Invalid layout snapshot")}
+            _ = try await js("document.querySelector('#sshButton').click();document.querySelector('#sshImport').click();true")
+            try await check("document.querySelectorAll('#aliasList input').length===1 && document.querySelector('#aliasList input').value==='loopback-managed'")
+            _ = try await js("document.querySelector('#sshAliases .primary').click();true")
+            try await check("document.querySelector('#sshList .space-open') && !document.querySelector('#sshHome').hidden")
+            _ = try await js("""
+                document.querySelector('#sshList [title="Изменить сервер"]').click()
+                var edit=document.querySelector('#sshEdit')
+                edit.elements.namedItem('group').value='Разработка'
+                edit.elements.namedItem('name').value='Тестовый сервер'
+                edit.elements.namedItem('bash').checked=true
+                edit.querySelector('.primary').click()
+                true
+                """)
+            try await check("document.querySelector('#sshList').textContent.includes('Разработка') && document.querySelector('#sshList').textContent.includes('Тестовый сервер')")
+            let sshPicture=WKSnapshotConfiguration()
+            sshPicture.snapshotWidth=920
+            let sshSnap=try await app.web.takeSnapshot(configuration:sshPicture)
+            if let tiff=sshSnap.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/dist/flux-ssh.png"))
+            }
+            _ = try await js("document.querySelector('#sshList .space-open').click();true")
+            try await check("document.querySelector('#status').textContent.includes('Метки оболочки')")
+            try await typeCommand("cd /private/tmp && false")
+            try await check("document.querySelector('#messages').textContent.includes('managed-analysis-ok')")
+            try await check("document.querySelector('#dir').textContent.includes('loopback-managed · /private/tmp')")
+            try await typeCommand("drop-test")
+            try await check("document.querySelector('.selected .ssh-banner.offline button')")
+            _ = try await js("document.querySelector('.selected .ssh-banner button').click();true")
+            try await check("document.querySelector('#sshConfirm').open && document.querySelector('.selected .offline')")
+            _ = try await js("document.querySelector('#sshConfirm .primary').click();true")
+            try await check("document.querySelector('#status').textContent.includes('Метки оболочки') && !document.querySelector('.selected .offline')")
+            _ = try await js("""
+                document.querySelector('#sshButton').click()
+                document.querySelector('#sshNew').click()
+                var fresh=document.querySelector('#sshEdit')
+                fresh.elements.namedItem('name').value='Пассивный режим'
+                fresh.elements.namedItem('host').value='-oProxyCommand=invalid'
+                fresh.querySelector('.primary').click()
+                true
+                """)
+            try await check("document.querySelector('#sshError').textContent.includes('адрес')")
+            _ = try await js("""
+                fresh.elements.namedItem('host').value='loopback-managed'
+                fresh.querySelector('.primary').click()
+                true
+                """)
+            try await check("!document.querySelector('#sshHome').hidden && document.querySelectorAll('#sshList .space-open').length===2")
+            _ = try await js("""
+                document.querySelector('#sshSearch').value='Пассивный'
+                document.querySelector('#sshSearch').dispatchEvent(new Event('input'))
+                document.querySelector('#sshPlacement').value='x'
+                document.querySelector('#sshList .space-open').click()
+                true
+                """)
+            try await check("document.querySelector('#dir').textContent.includes('loopback-managed · /srv/test') && document.querySelectorAll('.managed').length===2")
+            try await typeCommand("echo passive-test")
+            try await check("document.querySelector('#messages').textContent.includes('passive-analysis-ok')")
+            _ = try await js("window.shortcut(1);document.querySelector('#close .primary').click();true")
+            try await check("document.querySelectorAll('.managed').length===1 && document.querySelector('#status').textContent.includes('Метки оболочки')")
+            _ = try await js("window.shortcut(19);wf('#wfNew').click();wf('#wfName').value='Проверка серверов';wf('#wfSource').value='echo {{word}}';document.querySelectorAll('.wf-targets input').forEach(b=>{if(b.value!=='mac')b.click()});wf('#wfSave').click()")
+            try await check("wf('.wf-info').textContent==='Сохранено'")
+            let flowPicture=WKSnapshotConfiguration()
+            flowPicture.snapshotWidth=920
+            let flowShot=try await app.web.takeSnapshot(configuration:flowPicture)
+            if let tiff=flowShot.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:"dist/flux-automation.png"))
+            }
+            _ = try await js("wf('#wfRun').click();wf('#flowPopup input').value='workflow-ok';wf('#wfConfirm').click()")
+            try await check("wf('.wf-state')?.textContent==='Успешно'&&document.querySelectorAll('.wf-card').length===2&&Array.from(document.querySelectorAll('.wf-card pre')).every(p=>p.textContent.includes('workflow-ssh-ok'))")
+            _ = try await js("wf('#automation').close()")
+            print("PASS workflow on two OpenSSH profiles")
+            _ = try await js("window.shortcut(20);wf('#monAll').click()")
+            try await check("document.querySelectorAll('.mon-host').length===2&&Array.from(document.querySelectorAll('.mon-host')).every(b=>b.textContent.includes('RAM 75%'))")
+            try await check("wf('.mon-detail').textContent.includes('web.service')&&wf('.mon-detail').textContent.includes('api')")
+            _ = try await js("wf('#monRefresh').click()")
+            try await check("wf('.mon-card').title.includes('2 замер')")
+            _ = try await js("wf('#monSettings').click();wf('#monDialog input').value='72';wf('#monDialog .primary').click()")
+            try await check("!wf('#monDialog').open&&wf('.mon-detail').textContent.includes('CPU')")
+            let monPic=WKSnapshotConfiguration()
+            monPic.snapshotWidth=920
+            let monShot=try await app.web.takeSnapshot(configuration:monPic)
+            if let tiff=monShot.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:"dist/flux-monitor.png"))
+            }
+            _ = try await js("wf('.mon-tabs button:nth-child(2)').click()")
+            try await check("wf('.mon-detail').textContent.includes('unhealthy')")
+            _ = try await js("wf('.mon-tabs button:nth-child(3)').click();wf('.mon-detail button').click()")
+            try await check("wf('#monOutput')?.textContent.includes('monitor-line-2')&&!wf('#monOutput').textContent.includes('sensitive-fixture')")
+            _ = try await js("wf('#monAI').click()")
+            try await check("!wf('#monDialog textarea').value.includes('monitor-line')")
+            _ = try await js("wf('#monDialog>button:not(.primary)').click();wf('#monDialog .primary').click()")
+            try await check("wf('#monDialog pre').textContent.includes('monitor-ai-ok')")
+            _ = try await js("wf('#monDialog').close();wf('.mon-tabs button:last-child').click();wf('#monAll').click();wf('#monClose').click()")
+            _ = try await js("window.shortcut(20);Array.from(document.querySelectorAll('.mon-host')).find(b=>b.textContent.includes('Пассивный')).click();wf('#monSSH').click()")
+            try await check("!wf('#monitor').open&&wf('#dir').textContent.includes('loopback-managed · /srv/test')&&document.querySelectorAll('.managed').length===2")
+            _ = try await js("window.shortcut(1);wf('#close .primary').click()")
+            try await check("document.querySelectorAll('.managed').length===1")
+            _ = try await js("window.shortcut(20);wf('#monManage').click();wf('#infraAI').click();wf('#infraDialog .primary').click()")
+            try await check("wf('#infraDialog pre')?.textContent.includes('infra-ai-ok')")
+            _ = try await js("wf('#infraDialog>button:last-child').click()")
+            try await check("wf('#infraConfirm')&&wf('#infraDialog pre')?.textContent==='systemctl start web.service'")
+            _ = try await js("wf('#infraConfirm').click()")
+            try await check("wf('#infraDialog pre')?.textContent.includes('started-fixture')")
+            _ = try await js("wf('#infraDialog .primary').click()")
+            try await check("wf('.ops-list')?.textContent.includes('web.service')")
+            _ = try await js("var infraPage=k=>wf('.ops-side [data-page='+k+']').click();infraPage('processes')")
+            try await check("wf('.ops-list strong')?.textContent==='worker'")
+            _ = try await js("wf('[data-sort=ram]').click()")
+            try await check("wf('.ops-list strong')?.textContent==='example'")
+            for (page,expected) in [("docker","api"),("compose","example"),("packages","curl"),("users","ops"),("groups","developers")] {
+                _ = try await js("infraPage('"+page+"')")
+                try await check("wf('.ops-list strong')?.textContent==='"+expected+"'")
+            }
+            _ = try await js("infraPage('cron')")
+            try await check("wf('.ops-main textarea')&&!wf('.ops-body').inert")
+            _ = try await js("var cronBox=wf('.ops-main textarea');cronBox.value='0 3 * * * /opt/check';cronBox.dispatchEvent(new Event('input'));wf('.ops-main .primary').click()")
+            try await check("wf('#infraDialog .diff-add')?.textContent.includes('/opt/check')")
+            _ = try await js("wf('#infraDialog .row button').click();infraPage('history');wf('#infraDialog>button').click()")
+            try await check("wf('.ops-main').textContent.includes('Запустить web.service')&&wf('.ops-main').textContent.includes('Успешно')")
+            _ = try await js("infraPage('backup')")
+            try await check("wf('.ops-main input')&&!wf('.ops-body').inert")
+            _ = try await js("wf('.ops-main input').value='/etc/example.conf';wf('.ops-controls button:last-child').click()")
+            try await check("wf('#infraDialog pre')?.textContent.includes('/etc/.flux-backups/')")
+            _ = try await js("wf('#infraDialog .row button').click();infraPage('services')")
+            try await check("wf('.ops-list')?.textContent.includes('web.service')")
+            let infraPic=WKSnapshotConfiguration()
+            infraPic.snapshotWidth=920
+            let infraShot=try await app.web.takeSnapshot(configuration:infraPic)
+            if let tiff=infraShot.tiffRepresentation,let rep=NSBitmapImageRep(data:tiff),let png=rep.representation(using:.png,properties:[:]){
+                try png.write(to:URL(fileURLWithPath:"dist/flux-infra.png"))
+            }
+            _ = try await js("wf('#infraClose').click()")
+            print("PASS infrastructure monitoring handoff, AI, confirmed mock action, inventories, sorting, cron diff, backup preview and audit")
+            _ = try await js("window.shortcut(22);wf('#gitHost').selectedIndex=1;wf('#gitHost').onchange();wf('#gitDir').value="+gitLiteral+"+'-ssh';wf('#gitOpen').click()")
+            try await check("wf('.git-bar strong').textContent.includes('origin/main')&&!wf('.git-area').inert")
+            _ = try await js("wf('.git-tabs button:nth-child(3)').click()")
+            try await check("wf('[data-git=create]')&&!wf('.git-area').inert")
+            _ = try await js("wf('.git-actions input').value='ui/demo';wf('[data-git=create]').click()")
+            try await check("wf('#gitReview[open] #gitConfirm')")
+            _ = try await js("wf('#gitConfirm').click()")
+            try await check("wf('.git-bar strong').textContent.includes('ui/demo')&&!wf('.git-area').inert&&wf('.git-rows').textContent.includes('ui/demo')")
+            _ = try await js("wf('#gitReview').close();wf('#gitClose').click()")
+            print("PASS Git status and confirmed branch creation over OpenSSH in disposable clone")
+            print("PASS monitoring direct SSH tab")
+            print("PASS monitoring two SSH profiles, graphs, alerts, Docker, services, log stream and AI review")
+
+            print("PASS SSH profile validation, manual creation, search, passive prompt analysis in split pane")
+            print("PASS SSH alias include/import, editing, OpenSSH, remote Bash status, autoanalysis and confirmed reconnect")
+            _ = try await js("document.querySelectorAll('nav>button:not([hidden])')[1].click();true")
+            try await check("document.querySelector('.branch.y>.pane:first-child.selected')")
+            try await Task.sleep(nanoseconds:200_000_000)
+            guard UserDefaults.standard.synchronize() else {throw Failure("Layout save failed")}
+            print("PASS independent panes and workspace switching")
             if ProcessInfo.processInfo.environment["FLUX_TEST_AI"] == "1" {
                 let base="http://127.0.0.1:21567/v1"
                 let list = try await app.api.request(["op":"models","base":base,"token":""]) as! [String]

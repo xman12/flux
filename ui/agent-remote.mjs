@@ -297,14 +297,14 @@ export function scopedRemotePath(root,path){
   const full=resolvePath(root,path)
   if(!root.startsWith('/')||root==='/'||(!full.startsWith(root+'/')&&full!==root)||
     /[\x00-\x1f\x7f]/.test(full)||path.split('/').includes('..')||
-    full.split('/').some(n=>/^(?:\.env.*|\.ssh|\.aws|\.gnupg|\.git|\.kube|\.netrc|\.npmrc|\..*_history|credentials|id_rsa|id_ed25519|.*\.(?:key|pem|p12))$/i.test(n)))
+    full.split('/').some(n=>/^(?:\.flux-backups|\.env.*|\.ssh|\.aws|\.gnupg|\.git|\.kube|\.netrc|\.npmrc|\..*_history|credentials|id_rsa|id_ed25519|.*\.(?:key|pem|p12))$/i.test(n)))
     throw new Error('Путь вне проекта или защищён.')
   return full
 }
 
 function protect(t,path,payload){
-  if(!t.agentRoot)return payload
-  const full=scopedRemotePath(t.agentRoot,path)
+  if(!t.editorRoot&&!t.agentRoot)return payload
+  const full=scopedRemotePath(t.editorRoot||t.agentRoot,path)
   let current=''
   const checks=full.split('/').filter(Boolean).map(part=>{
     current+='/'+part
@@ -315,7 +315,7 @@ function protect(t,path,payload){
 }
 
 export async function remotePwd(t, send) {
-  const {out, code} = await remoteExec(t, send, t.agentRunning ? PWD_CMD.replace('pwd;', 'pwd -P;') : PWD_CMD, 20000, 'data')
+  const {out, code} = await remoteExec(t, send, (t.agentRunning || t.editorBusy) ? PWD_CMD.replace('pwd;', 'pwd -P;') : PWD_CMD, 20000, 'data')
   if (code !== 0) throw new Error('Не удалось определить удалённый каталог')
   return extractText(out)
 }
@@ -325,7 +325,17 @@ export async function remoteList(t, send, cwd, path) {
   // For ls the target is the resolved directory itself (file '.'), so the
   // payload always cd's there, even for absolute or '~' input paths.
   const target = {dir, file: '.', absolute: false}
-  const payload = cdPrefix(cwd, target) + LIST_CMD
+  // The editor must preserve exact names, including repeated spaces.
+  const exact = `test -r . && test -x . && { printf 'FLUXB64>'; (
+    n=0;
+    for f in ./* ./.[!.]* ./..?*; do
+      test ! -L "$f" || continue;
+      if test -d "$f"; then k=d; elif test -f "$f"; then k=f; else continue; fi;
+      printf '%s%s\\000' "$k" "\${f#./}";
+      n=$((n+1)); test "$n" -lt 500 || break;
+    done
+  ) | base64; printf '<FLUXEND'; }`.replace(/\n\s*/g,' ')
+  const payload = cdPrefix(cwd, target) + (t.editorBusy ? exact : LIST_CMD)
   const {out, code} = await remoteExec(t, send, protect(t,path,payload), 300000, 'data')
   const fail = () => new Error('Удалённый каталог недоступен: ' + out.trim().slice(0, 200))
   if (code !== 0) throw fail()
@@ -334,6 +344,10 @@ export async function remoteList(t, send, cwd, path) {
     text = extractB64(out)
   } catch {
     throw fail()
+  }
+  if(t.editorBusy){
+    const entries=text.split('\0').filter(Boolean).map(row=>({name:row.slice(1),type:row[0]==='d'?'dir':'file'}))
+    return {cwd:dir,entries}
   }
   const entries = parseLs(text)
   // The trailing `printf '<FLUXEND'` makes the eval status 0 even when ls

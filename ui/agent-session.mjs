@@ -1,11 +1,3 @@
-export function chatHistory(chat,p){
-  const history=chat.filter(m=>m.base===p.base&&m.model===p.model&&
-    ['user','assistant'].includes(m.role)&&typeof m.content==='string'&&m.content.trim())
-    .slice(-12).map(({role,content,label})=>({role,content:label||content}))
-  while(history[0]?.role==='assistant')history.shift()
-  return history
-}
-
 export function needsPreview(base){
   try{return !['localhost','127.0.0.1','[::1]'].includes(new URL(base).hostname)}
   catch{return true}

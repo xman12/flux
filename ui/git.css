@@ -1,0 +1,36 @@
+#gitCenter{width:min(1190px,96vw);height:min(820px,94vh);padding:0;background:#12151a;overflow:hidden}
+#gitCenter[open],.git-area,.git-left,.git-right,.git-full{display:flex;flex-direction:column;min-height:0}
+.git-head,.git-foot{background:#1b2027;padding:10px 15px}
+.git-head select,.git-bar select{width:24%;padding:7px}
+.git-head input{flex:1;padding:7px}
+.git-area,.git-content,.git-right,.git-full{flex:1;min-width:0}
+.git-bar,.git-tabs,.git-actions{border-bottom:1px solid var(--line);padding:7px 12px;flex-wrap:wrap}
+.git-bar strong,.git-actions strong,.git-foot .space{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.git-content{min-height:0;display:flex}
+.git-left{width:30%;min-width:235px;overflow:auto;background:var(--panel);border-right:1px solid var(--line);display:block}
+.git-left h4,.git-full h4{margin:12px;font-size:12px;color:var(--muted)}
+.git-left>button,.git-rows>button{width:100%;justify-content:start;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.git-left b{color:#e9bb78;margin-left:auto}
+.git-tabs .on,.git-live,.git-graph,.git-left .on{color:var(--mint)}
+.git-left p,.git-right p,.git-full p{padding:10px;color:var(--muted)}
+.git-commit{padding:12px;border-top:1px solid var(--line);background:#191d24}
+.git-commit textarea,#gitReview textarea{font:13px/1.5 Menlo,monospace;background:#0f1217;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical;margin-bottom:8px}
+.git-right .git-diff,#gitReview .git-diff{font:12px/1.6 Menlo,monospace;white-space:pre;overflow:auto;max-height:none;user-select:text;padding:6px 0;margin:0}
+.git-right .git-diff{flex:1}
+.git-diff div{min-width:100%;width:max-content;padding:0 12px}
+.git-hunk{color:#99bbfa;background:#202a3b}
+#gitReview{width:min(880px,92vw);max-height:88vh;overflow:auto}
+#gitReview p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+#gitReview .git-diff{max-height:48vh}
+#gitReview .primary{margin-top:12px}
+.git-rows{padding:12px;overflow:auto}
+.git-line{padding:7px;border-bottom:1px solid var(--line);flex-wrap:wrap;overflow-wrap:anywhere}
+.git-line small,.git-rows small{display:block;color:var(--muted);margin:4px 0}
+.git-line .space{white-space:normal;text-align:left}
+.git-graph{white-space:pre;font:13px Menlo}
+.git-log code{color:#e8c987}
+.git-foot{font-size:12px;user-select:text;color:var(--muted)}
+.git-bad,#gitReview .git-bad{color:#ffac98}
+.git-actions input{flex:1;min-width:100px}
+.git-head strong{flex:none}
+.git-right .git-actions strong{overflow-wrap:anywhere;white-space:normal}

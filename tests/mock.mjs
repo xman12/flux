@@ -17,9 +17,68 @@ const server=http.createServer(async(req,res)=>{
   let data=''
   for await(const part of req)data+=part
   const body=JSON.parse(data)
+  if(body.messages[0]?.content?.startsWith('Составь сообщение коммита')){
+    res.end(JSON.stringify({choices:[{message:{content:body.messages.at(-1).content.includes('combined')?'Merge combined config':'wrong input'}}]}));return
+  }
+  if(body.messages[0]?.content?.startsWith('Редактируй фрагмент файла')&&body.messages.at(-1).content.includes('<<<<<<<')){
+    res.end(JSON.stringify({choices:[{message:{content:'combined\n'}}]}));return
+  }
+  if(body.messages[0]?.content?.startsWith('Ты помогаешь администрировать Linux')){
+    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({analysis:'infra-ai-ok',action:0,command:'ignored'})}}]}));return
+  }
+  if(body.messages[0]?.content?.startsWith('Разбери состояние Linux')){
+    const valid=body.messages.at(-1).content.includes('monitor-line-2')&&!data.includes('sensitive-fixture')
+    res.end(JSON.stringify({choices:[{message:{content:valid?'monitor-ai-ok':'monitor-ai-failed'}}]}));return
+  }
+  if(body.messages[0]?.content?.startsWith('Создай сценарий Flux')){
+    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({name:'Пример',steps:['echo {{word}}']})}}]}));return
+  }
+  if(body.messages[0]?.content?.startsWith('Редактируй фрагмент файла')){
+    res.end(JSON.stringify({choices:[{message:{content:'print(2)'}}]}));return
+  }
   const prompt=body.messages.at(-1).content
   if(body.messages.some(m=>!['assistant','user','system','tool'].includes(m.role)||(!m.tool_calls&&typeof m.content!=='string'))){
     res.writeHead(400);res.end('bad history');return
+  }
+  if(body.messages[0]?.content?.startsWith('Составь короткий план администрирования')){
+    res.end(JSON.stringify({choices:[{message:{content:'1. Осмотреть проект\n2. Выполнить задачу\n3. Проверить результат'}}]}));return
+  }
+  if(body.tools&&body.messages[1]?.content?.includes('admin-change')){
+    if(body.messages.some(m=>m.role==='tool')){
+      const result=JSON.parse(prompt)
+      res.end(JSON.stringify({choices:[{message:{content:result.serviceChecked?'admin-verified':'admin-failed'}}]}));return
+    }
+    res.end(JSON.stringify({choices:[{message:{content:'',tool_calls:[
+      {id:'change',type:'function',function:{name:'write_file',arguments:JSON.stringify({path:'flux-service-test.conf',content:'mode=new\n'})}}
+    ]}}]}))
+    return
+  }
+  if(body.model==='stream-demo'){
+    if(!body.stream||!body.stream_options?.include_usage||body.messages.some(m=>m.content?.includes('pane-unique')&&m.role==='assistant')){
+      res.writeHead(400);res.end('bad model request');return
+    }
+    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8'})
+    const event=object=>res.write('data: '+JSON.stringify(object)+'\n\n')
+    const delta=chunk=>event({choices:[{index:0,delta:chunk}]})
+    res.write(': heartbeat\n\n')
+    if(body.tools){
+      delta({tool_calls:[{index:0,id:'probe',function:{name:'flux_probe',arguments:'{"value":'}}]})
+      delta({tool_calls:[{index:0,function:{arguments:'"OK"}'}}]})
+    }else{
+      delta({content:'Поток начался'})
+      if(prompt.includes('slow-stream'))await new Promise(r=>setTimeout(r,1400))
+      if(prompt.includes('test-stream'))await new Promise(r=>setTimeout(r,650))
+      delta({content:' и завершён'})
+    }
+    event({choices:[{delta:{},finish_reason:body.tools?'tool_calls':'stop'}]})
+    event({choices:[],usage:{prompt_tokens:110,completion_tokens:19,total_tokens:129,cost:0.00042}})
+    res.end('data: [DONE]\n\n');return
+  }
+  if(body.model==='agent-demo'&&body.tools&&body.messages[1].content.includes('agent-routing')){
+    res.end(JSON.stringify({choices:[{message:{content:'agent-routing-ok'}}]}));return
+  }
+  if(body.model==='auto-demo'&&!body.tools&&prompt.includes('auto-routing')){
+    res.end(JSON.stringify({choices:[{message:{content:'auto-routing-ok'}}]}));return
   }
   if(!body.tools&&prompt.includes('локальном zsh на Mac')&&prompt.includes('flux-local-check')&&body.messages.some(m=>m.content==='agent-done')){
     res.end(JSON.stringify({choices:[{message:{content:'local-auto-ok'}}]}));return
@@ -55,6 +114,12 @@ const server=http.createServer(async(req,res)=>{
       res.end(JSON.stringify({choices:[{message:{content:'agent-done'}}]}))
     }
     return
+  }
+  if(prompt.includes('cd /private/tmp && false')&&prompt.includes('loopback-managed · /private/tmp')&&prompt.includes('Код выхода: 1')){
+    res.end(JSON.stringify({choices:[{message:{content:'managed-analysis-ok'}}]}));return
+  }
+  if(prompt.includes('echo passive-test')&&prompt.includes('loopback-managed · /srv/test')&&prompt.includes('вручную')){
+    res.end(JSON.stringify({choices:[{message:{content:'passive-analysis-ok'}}]}));return
   }
   if(step>=6){
     const value=step===6?'ssh-first':'ssh-second'

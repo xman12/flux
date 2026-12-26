@@ -33,6 +33,9 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         return base
     }
     func key(_ base:String, update:String? = nil) throws -> String {
+        #if TESTING
+        return ""
+        #else
         let query:Object = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"local.flux.terminal",kSecAttrAccount as String:base]
         if let value = update {
             let data = [kSecValueData as String:Data(value.utf8)]
@@ -50,8 +53,12 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         if status == errSecItemNotFound { return "" }
         guard status == errSecSuccess, let bytes = result as? Data else { throw Failure("Нет доступа к связке ключей.") }
         return String(decoding:bytes,as:UTF8.self)
+        #endif
     }
-    func request(_ body:Object) async throws -> Any {
+    func request(_ body:Object,onChunk: (@MainActor (String)->Void)? = nil) async throws -> Any {
+        let start=Date()
+        let stream=body["stream"] as? Bool == true
+        var first:TimeInterval?
         let base = try endpoint(body["base"] as? String ?? "")
         let chat = body["op"] as? String == "chat"
         let token = try (body["token"] as? String) ?? key(base)
@@ -62,14 +69,54 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         if chat {
             request.httpMethod = "POST"
             request.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            var payload:Object = ["model":body["model"] ?? "", "messages":body["messages"] ?? [],"stream":false]
+            var payload:Object = ["model":body["model"] ?? "", "messages":body["messages"] ?? [],"stream":stream]
+            if stream && body["includeUsage"] as? Bool == true {
+                payload["stream_options"]=["include_usage":true]
+            }
             if let tools = body["tools"] as? [Any], !tools.isEmpty {
                 payload["tools"] = tools
                 payload["tool_choice"] = "auto"
             }
             request.httpBody = try JSONSerialization.data(withJSONObject:payload)
         }
-        let json = try await fetch(request)
+        let json:Object
+        if chat && stream {
+            request.setValue("text/event-stream, application/json",forHTTPHeaderField:"Accept")
+            let (bytes,response)=try await session.bytes(for:request)
+            let code=(response as? HTTPURLResponse)?.statusCode ?? 0
+            if (200...299).contains(code) && response.mimeType?.lowercased()=="text/event-stream" {
+                var decoder=ChatStream()
+                for try await line in bytes.lines {
+                    try Task.checkCancellation()
+                    if let chunk=try decoder.receive(line) {
+                        if first == nil {first = -start.timeIntervalSinceNow}
+                        await onChunk?(chunk)
+                    }
+                    if decoder.done {break}
+                }
+                json=try decoder.response()
+            } else {
+                // Some compatible servers ignore stream=true and send one JSON response.
+                var data=Data()
+                for try await byte in bytes {
+                    if data.count>=16_777_216 {throw Failure("Ответ API слишком большой.")}
+                    data.append(byte)
+                }
+                json=try decode(data,response)
+            }
+        } else {json=try await fetch(request)}
+        try Task.checkCancellation()
+        func result(_ answer:Any) -> Any {
+            guard body["metrics"] as? Bool == true else {return answer}
+            var stats:Object=["seconds":-start.timeIntervalSinceNow]
+            if let first {stats["first"]=first}
+            if let usage=json["usage"] as? Object {
+                for key in ["prompt_tokens","completion_tokens","total_tokens","cost"] {
+                    if let n=usage[key] as? NSNumber, n.doubleValue>=0 {stats[key]=n}
+                }
+            }
+            return ["answer":answer,"stats":stats] as Object
+        }
         if !chat {
             var page=json, ids=Set<String>(), cursors=Set<String>()
             while true {
@@ -100,15 +147,18 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
                     ]
                 }
                 let reply:Object = ["content":(message["content"] as? String) ?? "", "tool_calls":mapped]
-                return reply
+                return result(reply)
             }
-            if let answer = message["content"] as? String, !answer.isEmpty { return answer }
+            if let answer = message["content"] as? String, !answer.isEmpty { return result(answer) }
         }
         throw Failure("Пустой ответ или несовместимый формат API.")
     }
 
     private func fetch(_ request:URLRequest) async throws -> Object {
         let (data,response) = try await session.data(for:request)
+        return try decode(data,response)
+    }
+    private func decode(_ data:Data,_ response:URLResponse) throws -> Object {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with:data)) as? Object
         if code == 401 { throw Failure("HTTP 401 · Требуется действующий API-ключ. Введите его без префикса Bearer.") }

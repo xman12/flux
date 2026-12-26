@@ -1,0 +1,38 @@
+#filesView{width:97vw;height:95vh;padding:0;display:flex;flex-direction:column;background:#111419;overflow:hidden}
+#filesView:not([open]){display:none}
+.file-head,.file-foot{padding:10px 16px;background:#1a1e25}
+.file-head span,.file-tab b{color:var(--mint)}
+.file-head .space,.file-foot .space,.file-tree button div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.file-body{display:flex;flex:1;min-height:0;border-block:1px solid var(--line)}
+.file-side{width:22%;max-width:330px;min-width:176px;background:var(--panel);display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.file-side>.row{padding:6px 10px;justify-content:space-between}
+.file-tree,.file-history{overflow:auto;padding:6px}
+.file-tree button{justify-content:flex-start;width:100%;font-size:12px}
+.file-tree button div{color:inherit}
+.file-tree .expanded svg{transform:rotate(90deg);color:var(--mint)}
+.file-branch{margin-left:13px;border-left:1px solid var(--line)}
+.file-main{display:flex;flex:1;flex-direction:column;min-width:0}
+.file-tabs,.file-tools{display:flex;overflow:auto;flex:none;border-bottom:1px solid var(--line)}
+.file-tab{gap:0;padding:5px;border-right:1px solid var(--line)}
+.file-tab.on{box-shadow:inset 0 2px var(--mint)}
+.file-tab.on button{color:white}
+.file-tools{padding:6px 10px;gap:4px}
+.file-tools select{width:auto;padding:5px}
+.file-tools button{padding:6px 8px}
+.file-code,.file-empty{flex:1;min-height:0}
+.file-empty{display:grid;place-items:center;color:var(--muted)}
+.file-code .cm-editor{height:100%;font:13px/1.6 Menlo,monospace;user-select:text;background:#12161c}
+.file-code .cm-editor span{display:inline}
+.file-code .cm-editor .cm-scroller{font:inherit}
+.file-code .cm-editor .cm-gutters{background:#161b22}
+.file-code .cm-editor.cm-focused{outline:none}
+.file-code .cm-panel input{width:auto;padding:4px}
+.file-code .cm-panel button{display:inline-block}
+.file-foot{font-size:12px}
+.file-foot .space{user-select:text}
+.file-foot .bad{color:#ffa3a3}
+#fileReview{width:min(780px,87vw);max-height:87vh}
+#fileReview p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+#fileReview .primary{margin-top:14px}
+.file-diff{font:12px/1.6 Menlo,monospace;white-space:pre;overflow:auto;max-height:49vh;background:#101216;border-radius:8px;user-select:text;padding:10px}
+.file-diff div{min-width:100%;width:max-content}

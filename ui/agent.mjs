@@ -254,6 +254,10 @@ async function executeTool(tool, args, deps) {
       }
       return await exec.write(path, content)
     }
+    case 'apply_service': {
+      if(!exec.applyService)throw new Error('Сервис не настроен.')
+      return await exec.applyService()
+    }
     case 'run_command': {
       const {command} = args
       if (!deps.autoApprove) {
@@ -283,6 +287,7 @@ export async function runAgent(task, deps) {
     {role: 'user', content: task + '\n\nТекущий каталог: ' + cwd},
   ]
 
+  if(d.instructions)messages[0].content+='\n'+d.instructions
   let steps = 0
   let lastContent = ''
 
@@ -293,7 +298,7 @@ export async function runAgent(task, deps) {
     }
 
     // Chat failures propagate to the caller; everything else is handled here.
-    const resp = await d.chat(messages, AGENT_TOOLS)
+    const resp = await d.chat(messages, d.tools||AGENT_TOOLS)
     steps++
 
     if (typeof resp === 'string') {
@@ -331,6 +336,7 @@ export async function runAgent(task, deps) {
       try {
         result = await executeTool(name, args, {exec, approve, autoApprove})
       } catch (e) {
+        if(e?.stopTask)throw e
         result = {error: errorText(e)}
       }
 

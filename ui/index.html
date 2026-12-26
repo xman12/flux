@@ -3,7 +3,15 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:">
 <link rel="stylesheet" href="main.css"><script defer src="main.js"></script></head>
 <body>
-<header><nav></nav><button id="plus" title="Новая вкладка ⌘T" data-icon="Plus"></button><div id="drag"></div>
+<header><button id="spaces" title="Рабочие пространства ⇧⌘K" data-icon="PanelsTopLeft"><span>Основное</span><i data-icon="ChevronDown"></i></button><nav></nav><button id="plus" title="Новая вкладка ⌘T" data-icon="Plus"></button><div id="drag"></div>
+<button id="gitButton" data-icon="GitBranch" title="Git-центр ⇧⌘G"></button>
+<button id="infraButton" data-icon="Layers" title="Инфраструктура ⇧⌘I"></button>
+<button id="monitorButton" data-icon="Activity" title="Мониторинг серверов ⇧⌘M"></button>
+<button id="automationButton" title="Автоматизация ⇧⌘R · Палитра ⌘P" data-icon="Workflow"></button>
+<button id="files" data-icon="FileText" title="Редактор файлов ⇧⌘E">Файлы</button>
+<button id="sshButton" title="Серверы SSH ⇧⌘S" data-icon="Server">SSH</button>
+<button id="splitRight" title="Разделить справа ⌘D" data-icon="Columns2"></button>
+<button id="splitDown" title="Разделить снизу ⇧⌘D" data-icon="Rows2"></button>
 <button id="search" title="Поиск ⌘F" data-icon="Search"></button>
 <button id="viewmode" title="Блочный режим · переключить на классический терминал" data-icon="Rows3"></button>
 <button id="history" title="Блоки команд ⌘Y" data-icon="History"></button>
@@ -15,10 +23,14 @@
 <aside>
 <div class="heading"><span data-icon="Sparkles"></span> Ассистент <div class="space"></div><button id="reset" title="Новый чат" data-icon="SquarePen"></button><button id="hide" data-icon="X"></button></div>
 <button id="profile"><span data-icon="Box"></span><strong></strong><span data-icon="ChevronDown"></span></button>
+<button id="roleSummary" title="Назначения моделей"></button>
 <div class="row" id="tools"><label class="row" title="Добавлять текущий экран к каждому вопросу"><input type="checkbox" id="live">Экран в чате</label><button id="analyze" data-icon="Search">Разобрать</button></div>
 <div class="row" id="macTools"><label class="row"><input type="checkbox" id="mac">Автоанализ команд на Mac</label><small id="macStatus" aria-live="polite"></small></div>
 <div class="row" id="manualTools"><label class="row"><input type="checkbox" id="manual">Автоанализ моих команд SSH</label><button id="manualStatus" disabled aria-live="polite"></button></div>
 <div class="row" id="agentTools"><label class="row" title="Агент сам читает проект, создаёт файлы и выполняет команды"><input type="checkbox" id="agent">Агент</label><label class="row" id="agentAutoWrap" hidden title="Не спрашивать подтверждения до конца задачи"><input type="checkbox" id="agentAuto">Автономно</label></div>
+<div id="agentPolicy" hidden>
+<div class="row"><select id="access" aria-label="Доступ агента"><option value="confirm">Подтверждать изменения</option><option value="read">Только чтение</option></select><button id="serviceSettings" data-icon="Settings">Сервис</button></div>
+<div id="policyHint"></div></div>
 <button id="pending" hidden title="Остановить ожидание без прерывания команды">Жду результат SSH · Отменить анализ</button>
 <div id="messages"></div>
 <div id="composer"><div id="attachment" hidden><span></span><button data-icon="X"></button></div>
@@ -26,24 +38,104 @@
 <div class="row"><button id="attach" data-icon="Paperclip" title="Прикрепить выделение или последний блок">Контекст</button><div class="space"></div><button id="send" data-icon="ArrowUp"></button></div></div>
 <small>Команды выполняются после подтверждения</small>
 </aside></main>
-<footer><span class="brand" data-icon="Terminal">Flux</span><span id="dir" data-icon="Folder"></span><div class="space"></div><span id="status"></span><span id="size"></span><span>zsh</span></footer>
-<dialog id="prefs"><form><div class="heading">Подключение ИИ<div class="space"></div><button type="button" data-icon="X"></button></div>
-<label>Провайдер<select id="provider"><option>Ollama</option><option>LM Studio</option><option>OpenRouter</option><option>OpenAI</option><option>Свой API №1</option><option>Свой API №2</option><option>Свой API №3</option><option>Unsloth Studio · LAN</option></select></label>
-<label>Базовый URL<input id="base" required type="url" placeholder="https://example.com/v1"></label>
-<label>API-ключ<input id="key" type="password" autocomplete="off" placeholder="Оставьте пустым, чтобы сохранить прежний"></label>
-<label class="row"><input type="checkbox" id="remove"> Удалить ключ для этого URL</label>
-<label for="models">Модели сервера</label><div class="row"><select id="models" disabled><option value="">Список не загружен</option></select><button type="button" id="refresh" data-icon="RefreshCw">Загрузить</button></div>
+<footer><span class="brand" data-icon="Terminal">Flux</span><span id="dir" data-icon="Folder"></span><div class="space"></div><span id="status"></span><span id="size"></span><span id="shellKind">zsh</span></footer>
+<dialog id="gitCenter"></dialog><dialog id="gitReview"></dialog>
+<dialog id="infra"></dialog><dialog id="infraDialog"></dialog>
+<dialog id="monitor"></dialog><dialog id="monDialog"></dialog>
+<dialog id="automation"></dialog><dialog id="flowPopup"></dialog><dialog id="palette"></dialog>
+<dialog id="filesView"></dialog>
+<dialog id="fileReview"></dialog>
+<dialog id="sshManager">
+<div class="heading"><span data-icon="Server"></span> Серверы SSH<div class="space"></div><button id="sshClose" title="Закрыть" data-icon="X"></button></div>
+<div id="sshHome">
+<div class="row"><input id="sshSearch" placeholder="Поиск по серверу, адресу или группе" type="search"><button id="sshImport" title="Импорт из ~/.ssh/config" data-icon="Folder">Импорт</button><button id="sshNew" class="primary" data-icon="Plus">Сервер</button></div>
+<div id="sshList"></div>
+<div class="row ssh-bottom">Открывать в<select id="sshPlacement"><option value="tab">Новой вкладке</option><option value="x">Панели справа</option><option value="y">Панели снизу</option></select></div>
+<p class="space-note">Нажмите на сервер для подключения через OpenSSH. Вводите пароль и проверяйте ключ сервера в терминале.</p>
+</div>
+<form id="sshEdit" hidden autocomplete="off">
+<div class="ssh-grid"><label>Название<input name="name" maxlength="80" placeholder="Например, Сборка"></label><label>Группа<input name="group" maxlength="80" list="sshGroups" placeholder="Без группы"></label>
+<label>Хост или псевдоним SSH<input name="host" required placeholder="server.example.com" maxlength="253" spellcheck="false"></label><label>Пользователь<input name="user" placeholder="Из настроек SSH" spellcheck="false"></label></div>
+<div class="row"><label style="width:95px">Порт<input name="port" type="number" min="1" max="65535" placeholder="Авто"></label><label class="space">Путь к ключу на Mac<input name="key" placeholder="Например, ~/.ssh/id_ed25519" spellcheck="false"></label></div>
+<label class="row"><input name="production" type="checkbox">Production · только чтение при входе, обязательные подтверждения изменений</label>
+<label class="row"><input name="bash" type="checkbox">Интеграция Bash для точного автоанализа</label>
+<p class="space-note">Запустит Bash на сервере и добавит метки каталога и кода выхода на время сеанса. Требуется Bash. Без интеграции Flux ориентируется на приглашение оболочки и доступные метки.</p>
+<div class="row"><button type="button" class="sshBack">Отмена</button><button class="primary">Сохранить</button></div>
+</form>
+<form id="sshAliases" hidden>
+<p>Выберите псевдонимы из ~/.ssh/config. Параметры подключения OpenSSH прочитает при входе.</p>
+<label>Группа<input id="importGroup" maxlength="80" value="Из SSH config" list="sshGroups"></label>
+<div id="aliasList"></div>
+<div class="row"><button type="button" class="sshBack">Назад</button><button class="primary">Импортировать</button></div>
+</form>
+<form id="sshGroup" hidden><label>Название группы<input id="groupName" maxlength="80" placeholder="Оставьте пустым, чтобы убрать группу"></label><div class="row"><button type="button" class="sshBack">Отмена</button><button class="primary">Сохранить</button></div></form>
+<datalist id="sshGroups"></datalist>
+<p id="sshError" role="alert"></p>
+</dialog>
+<dialog id="sshConfirm"><div class="heading"></div><p></p><div class="row"><button>Отмена</button><button class="primary"></button></div></dialog>
+<dialog id="prefs">
+<div class="heading"><span data-icon="Box"></span> Менеджер моделей<div class="space"></div><button type="button" title="Закрыть" data-icon="X"></button></div>
+<div class="row model-tabs"><button id="editModels">Профили API</button><button id="pickRoles">Назначения</button><button id="statsTab">Статистика</button></div>
+<form id="providerForm" autocomplete="off">
+<div class="row"><select id="provider" aria-label="Профиль"></select><button type="button" id="newProvider" data-icon="Plus">Новый</button><button type="button" id="copyProvider" data-icon="Copy" title="Копировать для другой модели"></button><button type="button" id="deleteProvider" data-icon="Trash2" title="Удалить профиль"></button></div>
+<div class="model-fields"><label>Название<input id="profileName" required maxlength="80"></label><label>Базовый URL<input id="base" required type="url" placeholder="https://example.com/v1"></label></div>
+<label>API-ключ<input id="key" type="password" autocomplete="off" placeholder="Пустое поле сохраняет ключ этого URL в связке ключей"></label>
+<label class="row"><input type="checkbox" id="remove"> Удалить общий ключ этого URL из связки ключей</label>
+<p id="warning" hidden>HTTP передаёт ключ и данные без шифрования.</p>
+<label for="models">Модели сервера</label><div class="row"><select id="models" disabled></select><button type="button" id="refresh" data-icon="RefreshCw">Загрузить</button></div>
 <label>ID модели<input id="model" required placeholder="Выберите выше или введите вручную" spellcheck="false"></label>
-<p id="warning" hidden>HTTP передаёт ключ и данные без шифрования. Используйте только доверенную сеть.</p><p id="help"></p><div id="notice"></div>
-<button class="primary">Сохранить и выбрать</button></form></dialog>
+<div class="row model-flags"><label class="row"><input type="checkbox" id="stream">Потоковый ответ</label><label class="row"><input type="checkbox" id="includeUsage">Запрашивать статистику в потоке</label></div>
+<details id="contextOptions"><summary>Контекст и тарифы</summary>
+<label>Лимит текста запроса в символах<input id="budget" type="number" min="2000" max="2000000" required></label>
+<label class="row"><input type="checkbox" id="compact">Добавлять выдержки старых реплик при нехватке места</label>
+<div class="model-fields"><label>Ввод, $ за 1 млн токенов<input id="inPrice" type="number" step="any" min="0" placeholder="Не задано"></label><label>Вывод, $ за 1 млн токенов<input id="outPrice" type="number" step="any" min="0" placeholder="Не задано"></label></div>
+</details>
+<label class="row" id="changeEndpoint" hidden><input type="checkbox" id="approveEndpoint">Перенести назначения этого профиля на новый адрес API</label>
+<div class="row model-actions"><button type="button" id="probe" data-icon="RefreshCw">Проверить API</button><button class="primary" id="saveProfile">Сохранить профиль</button></div>
+<p class="space-note" id="help">Проверка отправит два коротких запроса без данных терминала. Провайдер может списать плату. Инструменты не выполняются.</p>
+<div id="probeResult"></div>
+</form>
+<form id="routesForm" hidden>
+<label>Область действия<select id="routeScope"><option value="global">Общие настройки</option><option value="pane">Только текущая панель</option></select></label>
+<div id="roleSelectors"></div>
+<p class="space-note">Автоанализ передаёт выбранной модели команды и вывод. Проверьте адреса перед сохранением. Для разных моделей одного сервера скопируйте профиль и измените ID модели.</p>
+<button class="primary">Применить назначения</button>
+</form>
+<div id="modelStats" hidden></div>
+<div id="notice" role="status"></div>
+</dialog>
 <dialog id="preview"><div class="heading">Контекст для ИИ</div><p>Проверьте текст и удалите секреты перед отправкой.</p><textarea rows="12"></textarea><div class="row"><button>Отмена</button><button class="primary">Прикрепить</button></div></dialog>
 <dialog id="run"><div class="heading">Выполнить команду?</div><p id="destination"></p><pre dir="ltr"></pre>
 <p>Проверьте команду и убедитесь, что в терминале пустая строка приглашения оболочки.</p>
 <label class="row"><input type="checkbox" id="follow"> Отправить вывод для анализа после завершения</label>
 <details id="wrapper" hidden><summary>Как Flux определит конец команды в SSH</summary>Метки printf и eval для sh, bash и zsh. На сервер уйдёт строка<pre dir="ltr"></pre></details>
 <p id="runError"></p><div class="row"><button autofocus>Отмена</button><button class="primary">Выполнить</button></div></dialog>
+<dialog id="workspaces">
+<div class="heading">Рабочие пространства<div class="space"></div><button id="spaceClose" data-icon="X" title="Закрыть"></button></div>
+<div id="spaceList"></div>
+<form id="spaceForm">
+<label for="spaceName">Новое пространство</label>
+<div class="row"><input id="spaceName" placeholder="Например, Разработка" maxlength="60" required autocomplete="off"><button type="button" id="spaceCancel" hidden>Отмена</button><button class="primary" id="spaceSubmit">Создать</button></div>
+<p id="spaceError" role="alert"></p>
+</form>
+<p class="space-note">При переключении сеансы продолжают работать. После перезапуска откроются новые оболочки в сохранённых каталогах, без повторного запуска команд и SSH.</p>
+</dialog>
+<div id="layoutNotice" role="status" hidden></div>
 <dialog id="close"><p>Завершить сеанс и закрыть вкладку?</p><div class="row"><button>Отмена</button><button class="primary">Завершить</button></div></dialog>
-<dialog id="agentConfirm"><div class="heading">Разрешение для агента</div><p id="acTitle"></p><pre id="acBody" dir="ltr"></pre>
+<dialog id="serviceDialog"><form>
+<div class="heading">Правила агента для этой панели</div>
+<label class="row"><input id="production" type="checkbox">Production · запрет автономной записи и произвольных команд</label>
+<label>Управление сервисом<select id="servicePreset"><option value="">Не настроено</option><option value="nginx">Nginx</option><option value="apache">Apache 2</option><option value="haproxy">HAProxy</option><option value="custom">Свои команды</option></select></label>
+<div id="serviceFields" hidden>
+<label>Файл в текущем каталоге проекта<input id="servicePath" placeholder="nginx.conf"></label>
+<label>Проверка конфигурации<input id="serviceCheck" placeholder="nginx -t"></label>
+<label>Применение или перезапуск<input id="serviceApply" placeholder="systemctl reload nginx"></label>
+<label>Проверка состояния<input id="serviceHealth" placeholder="systemctl is-active --quiet nginx"></label>
+</div>
+<p class="space-note">Сервисные команды задаёте вы. Они выполняются без запроса пароля в /bin/sh. Успех означает код 0. Проверьте, что команды относятся к выбранному файлу. При сбое Flux попытается восстановить прежнюю версию. Правила действуют до закрытия сеанса.</p>
+<div id="serviceError"></div><div class="row"><button type="button" id="cancelService">Отмена</button><button class="primary">Применить правила</button></div>
+</form></dialog>
+<dialog id="agentConfirm"><div class="heading">Разрешение для агента</div><p id="acTitle"></p><pre id="acBody" dir="ltr"></pre><div id="acDiff" dir="ltr" hidden></div>
 <label class="row"><input type="checkbox" id="acAlways"> Не спрашивать до конца задачи</label>
 <div class="row"><button id="acDeny">Отклонить</button><button class="primary" id="acAllow">Разрешить</button></div></dialog>
 </body></html>

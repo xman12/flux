@@ -18,7 +18,7 @@ function returnedPrompt(job,text){
   return promptEnd.test(value)&&(text!==value||/[@:]/.test(value)||value.at(-1)===job.prefix.trimEnd().at(-1))
 }
 
-export function observeManual(term,{enabled,target,complete,notify}){
+export function observeManual(term,{enabled,target,complete,notify,precise=()=>false}){
   let pending=null,generation=0
   function discard(reason=''){
     if(!pending)return
@@ -52,13 +52,14 @@ export function observeManual(term,{enabled,target,complete,notify}){
     else return discard('Строка изменилась')
     const cmd=command.trim()
     if(!cmd||cmd.length>4096)return discard('Нет видимой команды')
-    if(auth.test(cmd)||sensitive.test(cmd))return discard('Пропущено · секреты')
+    if(auth.test(cmd)||sensitive.test(cmd)||/\b(?:env|printenv|history|ssh-add|security|token|secret|api[_-]?key)\b|\.env\b|\.ssh\//i.test(cmd))return discard('Пропущено · секреты')
     let out=''
     for(let i=Math.max(row,y-500);i<y;i++){
       const line=b.getLine(i)
       if(line)out+=(line.isWrapped?'':'\n')+line.translateToString(true)
     }
     if(text.endsWith(job.prefix))out+='\n'+text.slice(0,-job.prefix.length)
+    if(/-----BEGIN [^-]*PRIVATE KEY-----|\b(?:password|passphrase|verification code|пароль):/i.test(out))return discard('Пропущено · секреты')
     const block={ssh:true,manual:true,cmd,out:out.trim().slice(-30000),code:job.code??null,time:Date.now()-job.start}
     discard()
     // Same foreground OpenSSH process before submitting and after completion.
@@ -79,7 +80,8 @@ export function observeManual(term,{enabled,target,complete,notify}){
     if(auth.test(text))return discard('Пропущено · авторизация')
     // Silence alone is never treated as completion. Prefer explicit shell
     // signals. A client can leave paste mode disabled after running a program.
-    if(!job.promptEnd&&!job.reopened&&!returnedPrompt(job,text))return
+    if(precise()&&job.code==null)return
+    if(!job.promptEnd&&job.code==null&&!job.reopened&&!returnedPrompt(job,text))return
     if(!text.trim()&&!job.promptEnd)return
     job.ready=true
     job.timer=setTimeout(finish,job.promptEnd||job.reopened?160:350)
