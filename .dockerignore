@@ -1,0 +1,12 @@
+.git
+.gitignore
+.idea
+node_modules
+dist
+tests
+native/*.swift
+shell
+icon.sh
+build.sh
+test.sh
+README.md

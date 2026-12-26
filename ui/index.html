@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:">
+<link rel="stylesheet" href="main.css"><script defer src="main.js"></script></head>
+<body>
+<header><nav></nav><button id="plus" title="Новая вкладка ⌘T" data-icon="Plus"></button><div id="drag"></div>
+<button id="search" title="Поиск ⌘F" data-icon="Search"></button>
+<button id="viewmode" title="Блочный режим · переключить на классический терминал" data-icon="Rows3"></button>
+<button id="history" title="Блоки команд ⌘Y" data-icon="History"></button>
+<button id="toggle" title="Ассистент ⌘J" data-icon="PanelRight"></button>
+<button id="settings" title="Настройки ⌘," data-icon="Settings"></button></header>
+<main><section><div id="terminals"></div>
+<form id="find" hidden><input placeholder="Найти в терминале"><button data-icon="ArrowDown"></button><button type="button" data-icon="X"></button></form>
+<div id="blocks" hidden></div></section>
+<aside>
+<div class="heading"><span data-icon="Sparkles"></span> Ассистент <div class="space"></div><button id="reset" title="Новый чат" data-icon="SquarePen"></button><button id="hide" data-icon="X"></button></div>
+<button id="profile"><span data-icon="Box"></span><strong></strong><span data-icon="ChevronDown"></span></button>
+<div class="row" id="tools"><label class="row" title="Добавлять текущий экран к каждому вопросу"><input type="checkbox" id="live">Экран в чате</label><button id="analyze" data-icon="Search">Разобрать</button></div>
+<div class="row" id="macTools"><label class="row"><input type="checkbox" id="mac">Автоанализ команд на Mac</label><small id="macStatus" aria-live="polite"></small></div>
+<div class="row" id="manualTools"><label class="row"><input type="checkbox" id="manual">Автоанализ моих команд SSH</label><button id="manualStatus" disabled aria-live="polite"></button></div>
+<div class="row" id="agentTools"><label class="row" title="Агент сам читает проект, создаёт файлы и выполняет команды"><input type="checkbox" id="agent">Агент</label><label class="row" id="agentAutoWrap" hidden title="Не спрашивать подтверждения до конца задачи"><input type="checkbox" id="agentAuto">Автономно</label></div>
+<button id="pending" hidden title="Остановить ожидание без прерывания команды">Жду результат SSH · Отменить анализ</button>
+<div id="messages"></div>
+<div id="composer"><div id="attachment" hidden><span></span><button data-icon="X"></button></div>
+<textarea rows="3" placeholder="Задайте вопрос или опишите задачу…" spellcheck="false"></textarea>
+<div class="row"><button id="attach" data-icon="Paperclip" title="Прикрепить выделение или последний блок">Контекст</button><div class="space"></div><button id="send" data-icon="ArrowUp"></button></div></div>
+<small>Команды выполняются после подтверждения</small>
+</aside></main>
+<footer><span class="brand" data-icon="Terminal">Flux</span><span id="dir" data-icon="Folder"></span><div class="space"></div><span id="status"></span><span id="size"></span><span>zsh</span></footer>
+<dialog id="prefs"><form><div class="heading">Подключение ИИ<div class="space"></div><button type="button" data-icon="X"></button></div>
+<label>Провайдер<select id="provider"><option>Ollama</option><option>LM Studio</option><option>OpenRouter</option><option>OpenAI</option><option>Свой API №1</option><option>Свой API №2</option><option>Свой API №3</option><option>Unsloth Studio · LAN</option></select></label>
+<label>Базовый URL<input id="base" required type="url" placeholder="https://example.com/v1"></label>
+<label>API-ключ<input id="key" type="password" autocomplete="off" placeholder="Оставьте пустым, чтобы сохранить прежний"></label>
+<label class="row"><input type="checkbox" id="remove"> Удалить ключ для этого URL</label>
+<label for="models">Модели сервера</label><div class="row"><select id="models" disabled><option value="">Список не загружен</option></select><button type="button" id="refresh" data-icon="RefreshCw">Загрузить</button></div>
+<label>ID модели<input id="model" required placeholder="Выберите выше или введите вручную" spellcheck="false"></label>
+<p id="warning" hidden>HTTP передаёт ключ и данные без шифрования. Используйте только доверенную сеть.</p><p id="help"></p><div id="notice"></div>
+<button class="primary">Сохранить и выбрать</button></form></dialog>
+<dialog id="preview"><div class="heading">Контекст для ИИ</div><p>Проверьте текст и удалите секреты перед отправкой.</p><textarea rows="12"></textarea><div class="row"><button>Отмена</button><button class="primary">Прикрепить</button></div></dialog>
+<dialog id="run"><div class="heading">Выполнить команду?</div><p id="destination"></p><pre dir="ltr"></pre>
+<p>Проверьте команду и убедитесь, что в терминале пустая строка приглашения оболочки.</p>
+<label class="row"><input type="checkbox" id="follow"> Отправить вывод для анализа после завершения</label>
+<details id="wrapper" hidden><summary>Как Flux определит конец команды в SSH</summary>Метки printf и eval для sh, bash и zsh. На сервер уйдёт строка<pre dir="ltr"></pre></details>
+<p id="runError"></p><div class="row"><button autofocus>Отмена</button><button class="primary">Выполнить</button></div></dialog>
+<dialog id="close"><p>Завершить сеанс и закрыть вкладку?</p><div class="row"><button>Отмена</button><button class="primary">Завершить</button></div></dialog>
+<dialog id="agentConfirm"><div class="heading">Разрешение для агента</div><p id="acTitle"></p><pre id="acBody" dir="ltr"></pre>
+<label class="row"><input type="checkbox" id="acAlways"> Не спрашивать до конца задачи</label>
+<div class="row"><button id="acDeny">Отклонить</button><button class="primary" id="acAllow">Разрешить</button></div></dialog>
+</body></html>

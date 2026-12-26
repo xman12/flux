@@ -1,0 +1,22 @@
+import AppKit
+let image = NSImage(size:NSSize(width:1024,height:1024))
+image.lockFocus()
+let rect = NSRect(x:82,y:82,width:860,height:860)
+let panel = NSBezierPath(roundedRect:rect,xRadius:194,yRadius:194)
+NSGradient(starting:NSColor(srgbRed:0.19,green:0.22,blue:0.27,alpha:1),ending:NSColor(srgbRed:0.05,green:0.06,blue:0.09,alpha:1))!.draw(in:panel,angle:-75)
+NSColor(white:1,alpha:0.14).setStroke()
+panel.lineWidth=7
+panel.stroke()
+let mark = NSBezierPath()
+mark.move(to:NSPoint(x:290,y:687))
+mark.line(to:NSPoint(x:473,y:512))
+mark.line(to:NSPoint(x:290,y:337))
+mark.move(to:NSPoint(x:535,y:337))
+mark.line(to:NSPoint(x:745,y:337))
+mark.lineWidth=78
+mark.lineJoinStyle = .round
+mark.lineCapStyle = .round
+NSColor(srgbRed:0.53,green:0.89,blue:0.76,alpha:1).setStroke()
+mark.stroke()
+image.unlockFocus()
+try NSBitmapImageRep(data:image.tiffRepresentation!)!.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"dist/icon.png"))

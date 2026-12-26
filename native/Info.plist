@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Flux</string>
+<key>CFBundleIconFile</key><string>Flux.icns</string>
+<key>CFBundleName</key><string>Flux</string>
+<key>CFBundleIdentifier</key><string>local.flux.terminal</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Flux подключается к указанному вами серверу ИИ в локальной сети.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>

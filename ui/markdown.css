@@ -1,0 +1,284 @@
+/* Flux — AI chat markdown styles for the markup emitted by ui/markdown.mjs.
+ *
+ * Imported from ui/main.js (the renderer itself never imports CSS so it stays
+ * importable from plain Node for tests/markdown.mjs).
+ *
+ * Palette: bg #101216 · panel #16191e · border #292d34 · muted #989fae
+ *          mint #87e2c3 · text #e2e5eb · mono Menlo.
+ *
+ * The renderer emits no wrapper element, so generic tags (p, ul, ol, li,
+ * blockquote, hr, strong, em) are scoped to the message container. Assistant
+ * markdown is rendered inside the chat's <article class="assistant">, so
+ * article / .assistant are the primary scopes; .md-body / .md containers are
+ * supported as fallbacks for any other host element. The four renderer
+ * classes (.md-h, .md-inline, .md-code, .md-url) are styled directly.
+ * Token colors are hand-tuned for the palette above; no stock highlight.js
+ * theme is imported.
+ */
+
+/* ------------------------------------------------------------------------- */
+/* Headings (#..#### -> h3.md-h / h4.md-h)                                    */
+/* ------------------------------------------------------------------------- */
+
+.md-h {
+  color: #e2e5eb;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+h3.md-h {
+  font-size: 15px;
+  margin: 16px 0 7px;
+}
+
+h4.md-h {
+  font-size: 13.5px;
+  margin: 13px 0 6px;
+  color: #f0f2f6;
+}
+
+:is(article, .assistant, .md-body, .md) > .md-h:first-child {
+  margin-top: 2px;
+}
+
+:is(article, .assistant, .md-body, .md) .md-h + p {
+  margin-top: 3px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Paragraphs, strong/em                                                      */
+/* ------------------------------------------------------------------------- */
+
+:is(article, .assistant, .md-body, .md) p {
+  color: #e2e5eb;
+  line-height: 1.6;
+  margin: 7px 0 11px;
+  overflow-wrap: anywhere;
+}
+
+:is(article, .assistant, .md-body, .md) p:last-child {
+  margin-bottom: 2px;
+}
+
+/* style.css sets strong { flex: 1; overflow: hidden; font-weight: 500 } for
+ * other parts of the UI; keep markdown bold inline and actually bold. */
+:is(article, .assistant, .md-body, .md) strong {
+  flex: none;
+  font-weight: 700;
+  color: #f2f4f8;
+  text-align: inherit;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+:is(article, .assistant, .md-body, .md) em {
+  font-style: italic;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Inline code (`.md-inline`)                                                 */
+/* ------------------------------------------------------------------------- */
+
+.md-inline {
+  font-family: Menlo, ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.92em;
+  line-height: 1.5;
+  color: #87e2c3;
+  background: #16191e;
+  border: 1px solid #292d34;
+  border-radius: 5px;
+  padding: 1px 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Fenced code blocks (.md-code > pre > code)                                 */
+/* ------------------------------------------------------------------------- */
+
+.md-code {
+  margin: 10px 0 13px;
+  color: #e2e5eb;
+}
+
+/* language label from data-lang; hidden when the fence had no language */
+.md-code[data-lang]:not([data-lang=""])::before {
+  content: attr(data-lang);
+  display: block;
+  margin: 0 0 5px 2px;
+  font: 600 10px/1.2 Menlo, ui-monospace, SFMono-Regular, monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #989fae;
+}
+
+.md-code pre {
+  margin: 0;
+  padding: 11px;
+  background: #101216;
+  border: 1px solid #292d34;
+  border-radius: 8px;
+  font: 12px/1.6 Menlo, ui-monospace, SFMono-Regular, monospace;
+  color: #e2e5eb;
+  overflow: auto;
+  max-height: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  tab-size: 2;
+  display: block;
+}
+
+.md-code code {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  white-space: inherit;
+  overflow-wrap: inherit;
+  word-break: inherit;
+  user-select: inherit;
+}
+
+/* highlight.js tokens — custom Flux dark theme (no stock hljs CSS imported) */
+.md-code .hljs-keyword { color: #c792ea; }
+.md-code .hljs-string { color: #87e2c3; }
+.md-code .hljs-comment { color: #6f7787; font-style: italic; }
+.md-code .hljs-number { color: #f2a65a; }
+.md-code .hljs-title { color: #82b8ff; }
+.md-code .hljs-attr { color: #ffd18a; }
+.md-code .hljs-built_in { color: #6fd3e8; }
+.md-code .hljs-literal { color: #f2a65a; }
+.md-code .hljs-type { color: #ffd18a; }
+.md-code .hljs-variable { color: #f28b9b; }
+.md-code .hljs-meta { color: #82b8ff; }
+.md-code .hljs-symbol { color: #f2a65a; }
+.md-code .hljs-bullet { color: #6fd3e8; }
+.md-code .hljs-link { color: #82b8ff; text-decoration: underline; }
+.md-code .hljs-addition { color: #87e2c3; background: #172420; }
+.md-code .hljs-deletion { color: #ff9b9b; background: #2a1a1c; }
+.md-code .hljs-section { color: #82b8ff; font-weight: 600; }
+.md-code .hljs-name { color: #f28b9b; }
+.md-code .hljs-selector-tag { color: #c792ea; }
+.md-code .hljs-selector-class { color: #ffd18a; }
+.md-code .hljs-selector-id { color: #82b8ff; }
+.md-code .hljs-emphasis { font-style: italic; }
+.md-code .hljs-strong { font-weight: 700; }
+
+/* Extra tokens highlight.js grammars commonly emit (kept in the same theme) */
+.md-code .hljs-params { color: #c9ced8; }
+.md-code .hljs-punctuation { color: #989fae; }
+.md-code .hljs-operator { color: #c9ced8; }
+.md-code .hljs-property { color: #82b8ff; }
+.md-code .hljs-regexp { color: #87e2c3; }
+.md-code .hljs-tag { color: #989fae; }
+.md-code .hljs-doctag { color: #c792ea; }
+.md-code .hljs-template-variable { color: #f28b9b; }
+.md-code .hljs-subst { color: #e2e5eb; }
+.md-code .hljs-code { color: #87e2c3; }
+.md-code .hljs-quote { color: #6f7787; font-style: italic; }
+
+/* ------------------------------------------------------------------------- */
+/* Links rendered as plain text: <span class="md-url"> (url)</span>            */
+/* ------------------------------------------------------------------------- */
+
+.md-url {
+  color: #989fae;
+  font-family: Menlo, ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Blockquotes                                                                */
+/* ------------------------------------------------------------------------- */
+
+:is(article, .assistant, .md-body, .md) blockquote {
+  margin: 10px 0 12px;
+  padding: 7px 12px;
+  background: #16191e;
+  border-left: 3px solid #87e2c3;
+  border-radius: 0 8px 8px 0;
+  color: #c9ced8;
+}
+
+:is(article, .assistant, .md-body, .md) blockquote p {
+  color: #c9ced8;
+  margin: 4px 0;
+}
+
+:is(article, .assistant, .md-body, .md) blockquote > :first-child {
+  margin-top: 0;
+}
+
+:is(article, .assistant, .md-body, .md) blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+:is(article, .assistant, .md-body, .md) blockquote blockquote {
+  border-left-color: #4c525c;
+  background: #101216;
+  margin: 6px 0;
+}
+
+:is(article, .assistant, .md-body, .md) blockquote .md-code pre {
+  background: #101216;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Lists (unordered / ordered, one level of nesting)                          */
+/* ------------------------------------------------------------------------- */
+
+:is(article, .assistant, .md-body, .md) ul,
+:is(article, .assistant, .md-body, .md) ol {
+  margin: 7px 0 11px;
+  padding-left: 22px;
+  color: #e2e5eb;
+}
+
+:is(article, .assistant, .md-body, .md) li {
+  color: #e2e5eb;
+  margin: 3px 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:is(article, .assistant, .md-body, .md) li > ul,
+:is(article, .assistant, .md-body, .md) li > ol {
+  margin: 3px 0 4px;
+  padding-left: 20px;
+}
+
+:is(article, .assistant, .md-body, .md) li::marker {
+  color: #87e2c3;
+}
+
+:is(article, .assistant, .md-body, .md) li > p {
+  margin: 3px 0;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Horizontal rules (--- / *** / ___)                                         */
+/* ------------------------------------------------------------------------- */
+
+:is(article, .assistant, .md-body, .md) hr {
+  height: 0;
+  margin: 15px 0;
+  border: 0;
+  border-top: 1px solid #292d34;
+  background: none;
+}
