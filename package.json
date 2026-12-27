@@ -1,10 +1,14 @@
 {
   "name": "clone-warp",
   "version": "1.0.0",
+  "fluxBuild": 4,
   "description": "",
   "scripts": {
     "test": "bash test.sh",
     "build": "bash build.sh",
+    "dmg": "bash release.sh",
+    "release": "bash release.sh --publishable",
+    "install:mac": "bash release.sh --install",
     "start": "npm run build && open dist/Flux.app"
   },
   "keywords": [],

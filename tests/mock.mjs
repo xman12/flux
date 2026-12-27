@@ -1,3 +1,4 @@
+import {rpc} from './mcp-fixture.mjs'
 import http from 'node:http'
 import {startSSH} from './openssh.mjs'
 import {randomBytes} from 'node:crypto'
@@ -16,7 +17,40 @@ const server=http.createServer(async(req,res)=>{
   }
   let data=''
   for await(const part of req)data+=part
+  if(req.url==='/flux-release'){
+    const name='Flux-99.0.0-4-'+(process.arch==='arm64'?'arm64':'x86_64')+'.dmg'
+    res.end(JSON.stringify({tag_name:'v99.0.0',draft:false,prerelease:false,body:'Тестовый выпуск для проверки центра обновлений.',assets:[{name,browser_download_url:'https://github.com/xman12/flux/releases/download/v99.0.0/'+name}]}))
+    return
+  }
+  if(req.url==='/mcp'){
+    if(req.method==='DELETE'){res.writeHead(204);res.end();return}
+    const m=JSON.parse(data)
+    if(m.method!=='initialize'&&(req.headers['mcp-session-id']!=='test-session'||req.headers['mcp-protocol-version']!=='2025-11-25')){
+      res.writeHead(400);res.end();return
+    }
+    const message=rpc(m)
+    if(!message){res.writeHead(202);res.end();return}
+    if(m.method==='initialize'){
+      res.writeHead(200,{'Content-Type':'application/json','Mcp-Session-Id':'test-session'})
+      res.end(JSON.stringify(message));return
+    }
+    res.writeHead(200,{'Content-Type':'text/event-stream'})
+    res.end(': event\r\n\r\ndata: '+JSON.stringify(message)+'\r\n\r\n');return
+  }
   const body=JSON.parse(data)
+  if(body.tools&&body.messages[1]?.content.includes('mcp-agent-case')){
+    const fn=body.tools.find(t=>t.function.name.startsWith('mcp_'))
+    const message=body.messages.some(m=>m.role==='tool')?{content:body.messages.at(-1).content.includes('fixture-answer-agent')?'mcp-agent-ok':'mcp-bad-result'}:
+      fn?{content:'',tool_calls:[{id:'mcp-once',type:'function',function:{name:fn.function.name,arguments:'{"text":"agent"}'}}]}:{content:'mcp-missing'}
+    res.end(JSON.stringify({choices:[{message}]}));return
+  }
+  if(req.url==='/v1/embeddings'&&body.model==='local-vector'){
+    res.end(JSON.stringify({data:body.input.map((x,index)=>({index,embedding:[0.5,0.12]})).reverse(),usage:{total_tokens:12}}));return
+  }
+  if(body.messages[0]?.content?.startsWith('Ты помогаешь разобраться в проекте')){
+    const valid=['combined','always-explain','prefer-queue','explain-project'].every(x=>body.messages.at(-1).content.includes(x))
+    res.end(JSON.stringify({choices:[{message:{content:valid?'project-memory-ok':'bad-memory'}}]}));return
+  }
   if(body.messages[0]?.content?.startsWith('Составь сообщение коммита')){
     res.end(JSON.stringify({choices:[{message:{content:body.messages.at(-1).content.includes('combined')?'Merge combined config':'wrong input'}}]}));return
   }

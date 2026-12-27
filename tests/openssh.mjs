@@ -1,3 +1,4 @@
+import {manifest,readBatch} from '../ui/knowledge.mjs'
 import {setup,overview,pin,branches,change} from '../ui/git-ops.mjs'
 import {inventory,readCron} from '../ui/infra-ops.mjs'
 import {probe,logCommand} from '../ui/metrics.mjs'
@@ -11,7 +12,7 @@ export async function startSSH(user){
   const managed='flux-'+randomBytes(20).toString('hex')
   const script=readFileSync('shell/ssh.bash','utf8')
   const expected=`exec bash -c 'exec bash --rcfile <(printf "%s" "$1") -i' flux '${script.replaceAll("'","'\\''")}'`
-  let used=false,remaining=26,probes=0
+  let used=false,remaining=28,probes=0
   const keys=ssh2.utils.generateKeyPairSync('ed25519')
   const server=new ssh2.Server({hostKeys:[keys.private]},client=>{
     let managedSession=false
@@ -57,6 +58,12 @@ export async function startSSH(user){
                 const r=spawnSync('/bin/sh',['-s'],{input:allowed,cwd:root})
                 channel.write(Buffer.concat([r.stdout,r.stderr]))
                 channel.exit(r.status);channel.end();return
+              }
+              if(process.env.FLUX_GIT_FIXTURE&&data.startsWith('{\nexport LC_ALL=C\nCDPATH=')){
+                const safe=[manifest(root),readBatch(root,['config.txt'])].map(infra).find(s=>s===data)
+                if(!safe)return channel.close()
+                const r=spawnSync('/bin/sh',['-s'],{input:safe,cwd:root})
+                channel.write(Buffer.concat([r.stdout,r.stderr]));channel.exit(r.status);channel.end();return
               }
               const ops=new Map([
                 ['systemctl start web.service','started-fixture'],

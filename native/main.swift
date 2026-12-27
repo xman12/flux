@@ -1,7 +1,11 @@
 import Cocoa
 import WebKit
+import UserNotifications
 
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate {
+    var releaseQuit=false
+    var mcp=[String:MCPConnection]()
+    var bindings=[NSMenuItem]()
     var window:NSWindow!
     var web:WKWebView!
     var shells:[Int:Terminal] = [:]
@@ -23,6 +27,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     var sshProfiles:String { UserDefaults.standard.string(forKey:sshKey) ?? "[]" }
     let index = Bundle.main.url(forResource:"index",withExtension:"html")!
     func applicationDidFinishLaunching(_ notification:Notification) {
+        startRelease()
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"flux")
         web = WKWebView(frame:.zero,configuration:config)
@@ -47,12 +52,16 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             return sub
         }
         let app = submenu("Flux")
+        let updates=app.addItem(withTitle:"Обновления и диагностика…",action:#selector(shortcut(_:)),keyEquivalent:"")
+        updates.tag=27;updates.target=self
+        app.addItem(.separator())
         app.addItem(withTitle:"Завершить Flux",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         let terminal = submenu("Терминал")
-        for (i,pair) in [("Новая вкладка","t"),("Закрыть панель или вкладку","w"),("Поиск","f"),("Ассистент","j"),("История","y"),("Очистить","k"),("Настройки",","),("Увеличить","="),("Уменьшить","-"),("Исходный размер","0")].enumerated() {
+        for (i,pair) in [("Новая вкладка","t"),("Закрыть панель или вкладку","w"),("Поиск","f"),("Ассистент","j"),("История","y"),("Очистить","k"),("Настройки моделей",","),("Увеличить","="),("Уменьшить","-"),("Исходный размер","0")].enumerated() {
             let item = terminal.addItem(withTitle:pair.0,action:#selector(shortcut(_:)),keyEquivalent:pair.1)
             item.tag = i
             item.target = self
+            bindings.append(item)
         }
         terminal.addItem(.separator())
         let workspaceItems:[(String,String,NSEvent.ModifierFlags)] = [
@@ -63,12 +72,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             ("Палитра команд","p",.command),("Центр автоматизации","r",[.command,.shift]),
             ("Мониторинг серверов","m",[.command,.shift]),
             ("Инфраструктура","i",[.command,.shift]),
-            ("Git-центр","g",[.command,.shift])]
+            ("Git-центр","g",[.command,.shift]),
+            ("Память проектов","l",[.command,.shift]),("Общая история","y",[.command,.shift]),
+            ("Персонализация",",",[.command,.option]),("Центр MCP","b",[.command,.shift])]
         for (i,pair) in workspaceItems.enumerated() {
             let item = terminal.addItem(withTitle:pair.0,action:#selector(shortcut(_:)),keyEquivalent:pair.1)
             item.keyEquivalentModifierMask = pair.2
             item.tag = 10+i
             item.target = self
+            bindings.append(item)
         }
         let edit = submenu("Правка")
         for (title,name,key) in [("Отменить","undo:","z"),("Вырезать","cut:","x"),("Копировать","copy:","c"),("Вставить","paste:","v"),("Выделить всё","selectAll:","a")] {
@@ -86,6 +98,29 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url == index ? .allow : .cancel)
     }
+    func webViewWebContentProcessDidTerminate(_ webView:WKWebView){
+        guard !releaseQuit else{return}
+        releaseEvent("Процесс интерфейса остановлен")
+        requests.values.forEach{$0.cancel()}
+        workflows.stopAll()
+        Array(mcp.values).forEach{$0.stop()}
+        let alert=NSAlert()
+        alert.messageText="Интерфейс Flux неожиданно завершился"
+        alert.informativeText="При перезапуске откроется сохранённая раскладка. Текущие сеансы завершатся. Несохранённые изменения могут быть потеряны."
+        alert.addButton(withTitle:"Перезапустить Flux")
+        alert.addButton(withTitle:"Выйти")
+        releaseQuit=true
+        guard alert.runModal() == .alertFirstButtonReturn else{NSApp.terminate(nil);return}
+        let options=NSWorkspace.OpenConfiguration()
+        options.createsNewApplicationInstance=true
+        endRelease()
+        NSWorkspace.shared.openApplication(at:Bundle.main.bundleURL,configuration:options){_,error in
+            DispatchQueue.main.async{
+                if let error{NSAlert(error:error).runModal()}
+                NSApp.terminate(nil)
+            }
+        }
+    }
     func windowShouldClose(_ sender:NSWindow)->Bool {
         let alert = NSAlert()
         alert.messageText = "Завершить все сеансы терминала?"
@@ -95,17 +130,48 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         return alert.runModal() == .alertFirstButtonReturn
     }
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply {
-        window.isVisible && !windowShouldClose(window) ? .terminateCancel : .terminateNow
+        !releaseQuit && window.isVisible && !windowShouldClose(window) ? .terminateCancel : .terminateNow
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
-    func applicationWillTerminate(_ notification:Notification) { workflows.stopAll(); shells.values.forEach{$0.stop()} }
+    func applicationWillTerminate(_ notification:Notification) { endRelease(); Array(mcp.values).forEach{$0.stop()}; workflows.stopAll(); shells.values.forEach{$0.stop()} }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping(Any?,String?)->Void) {
         guard message.frameInfo.isMainFrame, web.url == index, let b = message.body as? Object, let op = b["op"] as? String else {replyHandler(nil,"Access denied"); return}
         let id = b["id"] as? Int ?? 0
         let rows = b["rows"] as? Int32 ?? 24, cols = b["cols"] as? Int32 ?? 80
         let text = b["text"] as? String ?? ""
         do {
+            if op.hasPrefix("release"){try handleRelease(op,b,replyHandler);return}
             switch op {
+            case "mcpLoad","mcpSave","mcpOpen","mcpPing","mcpInvoke","mcpStop":
+                try handleMCP(op,b,replyHandler)
+                return
+            case "appearanceInfo":
+                replyHandler(appearanceInfo(),nil)
+                return
+            case "appearanceApply","appearanceSave":
+                guard text.utf8.count<=512000 else {throw Failure("Слишком много профилей.")}
+                if op=="appearanceApply" {try applyAppearance(b)}
+                if !text.isEmpty {UserDefaults.standard.set(text,forKey:appearanceKey)}
+            case "appearanceImport","appearanceExport":
+                replyHandler(try exchangeAppearance(op=="appearanceExport",text),nil)
+                return
+            case "commandNotice":
+                commandNotice(b)
+            case "allowNotices":
+                UNUserNotificationCenter.current().requestAuthorization(options:[.alert]) { granted,error in
+                    DispatchQueue.main.async {replyHandler(granted,error?.localizedDescription)}
+                }
+                return
+            case "memoryLoad","memorySave","memoryDelete":
+                let slot=b["slot"] as? String ?? ""
+                let namespace=layoutKey
+                DispatchQueue.global(qos:.userInitiated).async {
+                    do {
+                        let result=try ProjectMemory.access(op,id:slot,namespace:namespace,text:text)
+                        DispatchQueue.main.async {replyHandler(result,nil)}
+                    } catch {DispatchQueue.main.async {replyHandler(nil,error.localizedDescription)}}
+                }
+                return
             case "infraHistory":
                 replyHandler(UserDefaults.standard.string(forKey:layoutKey+".infra"),nil)
                 return
@@ -129,7 +195,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             case "workflowSave":
                 guard text.utf8.count<=1_000_000 else {throw Failure("Библиотека слишком большая. Удалите ненужные сценарии.")}
                 UserDefaults.standard.set(text,forKey:layoutKey+".workflows")
-            case "workflowRun","monitorPoll","infraRead","infraWrite","gitRead","gitWrite":
+            case "workflowRun","monitorPoll","infraRead","infraWrite","gitRead","gitWrite","memoryScan":
                 try workflows.start(id,b,profiles:sshProfiles,reply:replyHandler)
                 return
             case "workflowStop": workflows.stop(id)
@@ -252,7 +318,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                 if op == "fs_list" { replyHandler(try fsList(path,cwd:root),nil) }
                 else {replyHandler(try fsRead(path,cwd:root),nil)}
                 return
-            case "chat","models":
+            case "chat","models","embeddings":
                 requests[id] = Task { @MainActor in
                     defer { requests[id] = nil }
                     do {
@@ -268,7 +334,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             default: throw Failure("Unknown operation")
             }
             replyHandler(true,nil)
-        } catch { replyHandler(nil,error.localizedDescription) }
+        } catch {
+            if op.range(of:"^[A-Za-z_]{1,40}$",options:.regularExpression) != nil {releaseEvent("Ошибка операции · "+op)}
+            replyHandler(nil,error.localizedDescription)
+        }
     }
 }
 let app = NSApplication.shared

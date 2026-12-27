@@ -1,0 +1,97 @@
+
+> clone-warp@1.0.0 test
+> bash test.sh
+
+dist/.flux-build.mbXlXQ9u/Flux.app: replacing existing signature
+PASS sh/bash/zsh quoting, delays, failure codes, cancellation and duplicate markers
+PASS prompt detection, hidden input, progress, process changes and OSC 133
+PASS prompt redraw, terminal replies, plain prompts and cancelled wait
+PASS visible SSH echo and output tail after scrollback eviction
+PASS workspace split tree, focus, sizes, safe layout roundtrip and collapse
+PASS independent workspace grants, restart, route changes and opt-out
+PASS bounded FIFO, skip count and chat limits
+PASS overflow tail, cleared buffer isolation and masked credentials
+PASS workflow parameters, AI drafts, host policy, stop on error, cancellation and recurrence
+PASS Linux monitoring probe, rates, thresholds, Docker, systemd and log sources
+PASS infrastructure command rules, process identity, simulated cron, conflict and verified config restore
+PASS real Git staging, diff, branch graph, conflict, abort, commit guards, stash and isolated push/fetch/pull
+PASS project scan, paths, gitignore, secrets, lexical and vector ranking, isolation and context budget
+PASS command journal search, date ranges, status, exclusions, private commands, retention and storage modes
+PASS personalization JSON round trip, isolation, palettes, hotkey conflicts, notification threshold and error sound policy
+PASS MCP profiles, workspace isolation, signature invalidation, argument checks, redaction and agent dispatch
+PASS profile migration, pane roles, history isolation, bounded context, agent rounds and pricing
+PASS SSH groups, address display, prompt directory, OSC 7 and safe layout
+PASS block echo filter: idle hiding, phase switches, split markers, ST, carry
+PASS remote agent echo hiding and raw payload capture
+PASS buffer HTML serialization: colors, attributes, wrapping, escaping, wide chars
+PASS shell highlighting: 199 checks
+PASS markdown rendering — 10237 checks
+PASS agent session timeout, task scope, provider preview
+PASS admin policies, diff, snapshots, conflict, validate before apply, health rollback and manual restore in local and remote shells
+PASS agent loop: tools schema, system prompt, string answer, full tool loop, approvals/autoApprove, run result propagation, malformed args, exec/approve errors, abort, maxSteps, unknown tool, events, defensive summaries, chat error propagation
+PASS remote agent transport: OSC 778 markers, timeout, abort and busy handling
+PASS remote agent sentinels, ls parsing and path rules
+PASS remote agent pwd, list, read, write and run payloads
+PASS remote agent real shell round-trips with /bin/bash and /bin/sh
+PASS remote agent tools: exec, timeout, abort, busy, sentinels, parseLs, paths, pwd, list, read, write, run and real shell
+PASS native completion
+PASS native app compile
+PASS native fs tools
+PASS native app compile
+dist/.test.AxTTli3F/FluxTests.app: replacing existing signature
+PASS model selector and single-model response
+PASS workflow timer execution and process cancellation
+PASS workflow palette, generation, schedule, parameters, local run, failure journal
+PASS Git UI conflict, AI draft and save, stage, generated commit, graph and branches
+PASS editor highlighting, search panel, AI review, draft, save and backup restore
+PASS Warp blocks, input editor and native completion
+PASS screen context, masking, confirmation, execution, follow-up, opt-out
+PASS simulated SSH session with follow-up disabled
+PASS automatic SSH follow-up with isolated output and exit status
+PASS typed SSH commands, prompt changes, password exclusion, queue and opt-out
+OpenSSH target -11761
+PASS OpenSSH editor tree, read, replace all and save
+PASS agent inside real SSH session
+PASS SSH disconnect during pending approval
+PASS OpenSSH + interactive bash + custom prompt
+PASS classic/blocks mode toggle
+PASS agent mode end-to-end with tool calling
+PASS local manual autoanalysis and chat after agent
+PASS scoped permission, cancellation and confirmed interruption
+PASS production read-only enforcement, plan, exact diff, deployment and manual rollback
+PASS WebKit, zsh, command output and tabs
+PASS local stdio MCP initialization, pagination, manual invocation, cancellation, reconnect and permissions
+PASS MCP Streamable HTTP session headers, JSON, SSE, ping, mandatory approval, agent round trip and result journal
+PASS model profiles, diagnostics, streaming, cancellation, per-pane chat/agent/auto roles and statistics
+PASS workflow on two OpenSSH profiles
+PASS infrastructure monitoring handoff, AI, confirmed mock action, inventories, sorting, cron diff, backup preview and audit
+PASS Git status and confirmed branch creation over OpenSSH in disposable clone
+PASS monitoring direct SSH tab
+PASS monitoring two SSH profiles, graphs, alerts, Docker, services, log stream and AI review
+PASS SSH profile validation, manual creation, search, passive prompt analysis in split pane
+PASS SSH alias include/import, editing, OpenSSH, remote Bash status, autoanalysis and confirmed reconnect
+PASS local and OpenSSH indexes, OpenAI vector search, rules, notes, context review and project chat
+PASS light workspace, palette, font size, window opacity, shortcut conflict and native menu update
+PASS release versions, trusted URL matching, signature, archive, tamper rejection and atomic rollback in temporary folder
+PASS encrypted snapshots, authenticated restore, legacy permission reset and paused schedules
+PASS update centre with mock GitHub release, diagnostic report, settings snapshot and restoration
+PASS version change resets cached update offer
+PASS independent panes and workspace switching
+PASS SSH layout is restored offline without opening connections
+PASS unified journal opt-in, SSH search after restart, error, pin and confirmed removal
+PASS project note edit and confirmed removal
+PASS MCP profile and metadata restored without starting a process or retaining results
+PASS persistent project indexes and scoped notes after restart
+PASS infrastructure history restored without command output
+PASS monitoring thresholds restored without automatic connections
+PASS workflow library and journal restoration without output
+PASS independent panes, workspace switching, restart, cwd, focus, ratio, view mode and collapse
+PASS workspace rename and independent copy
+PASS copied workspace does not inherit MCP permissions
+PASS appearance persisted through restart, workspace rename and copy
+PASS long command notification without command or output
+npm notice
+npm notice New major version of npm available! 11.20.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

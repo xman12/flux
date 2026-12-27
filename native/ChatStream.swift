@@ -27,6 +27,7 @@ struct ChatStream {
         let delta=choice["delta"] as? Object ?? [:]
         for part in delta["tool_calls"] as? [Object] ?? [] {
             let index=part["index"] as? Int ?? 0
+            guard (0..<128).contains(index) else{throw Failure("Слишком много вызовов инструментов.")}
             var tool=tools[index] ?? Tool()
             if let id=part["id"] as? String,!id.isEmpty {tool.id=id}
             if let fn=part["function"] as? Object {

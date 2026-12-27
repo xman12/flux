@@ -59,12 +59,21 @@ export function readLayout(raw){
   if(!raw)return initialLayout()
   const data=JSON.parse(raw)
   if(data.version!==1)throw Error('unknown layout')
+  const scopes=new Set()
   const spaces=data.spaces.map(s=>{
     const groups=s.groups.map(g=>{
       const root=readNode(g.root)
       return {root,focus:index(g.focus,leaves(root))}
     })
-    return {name:String(s.name||'Основное').slice(0,60),groups,current:index(s.current,groups)}
+    const item={name:String(s.name||'Основное').slice(0,60),groups,current:index(s.current,groups)}
+    if(s.grants&&typeof s.grants==='object'){
+      item.grants=Object.fromEntries(Object.entries(s.grants).filter(([k,v])=>k.startsWith('[')&&Array.isArray(v))
+        .map(([k,v])=>[k,v.filter(x=>['live','mac','ssh'].includes(x))]))
+    }
+    if(typeof s.mcpId==='string'&&/^[a-f0-9-]{36}$/i.test(s.mcpId)&&!scopes.has(s.mcpId)){
+      item.mcpId=s.mcpId;scopes.add(s.mcpId)
+    }
+    return item
   })
   return {version:1,spaces,current:index(data.current,spaces),sidebar:data.sidebar!==false}
 }

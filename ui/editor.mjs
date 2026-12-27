@@ -30,7 +30,8 @@ const modes={
   TOML:()=>StreamLanguage.define(toml),Dockerfile:()=>StreamLanguage.define(dockerFile)
 }
 const extensions={sh:'Shell',bash:'Shell',zsh:'Shell',zshrc:'Shell',bashrc:'Shell',py:'Python',js:'JavaScript',mjs:'JavaScript',cjs:'JavaScript',jsx:'JavaScript',ts:'TypeScript',tsx:'TypeScript',json:'JSON',yaml:'YAML',yml:'YAML',md:'Markdown',html:'HTML',css:'CSS',sql:'SQL',conf:'INI',ini:'INI',service:'INI',toml:'TOML',dockerfile:'Dockerfile'}
-const language=new Compartment()
+const language=new Compartment(),editorTheme=new Compartment()
+const currentTheme=()=>document.documentElement.hasAttribute('data-light')?[]:oneDark
 const phrases=EditorState.phrases.of({Find:'Найти',Replace:'Заменить',next:'Далее',previous:'Назад',all:'Все',replace:'Заменить','replace all':'Заменить все','match case':'Регистр',regexp:'Регулярное выражение','by word':'Слово целиком',close:'Закрыть','Go to line':'К строке'})
 const nameOf=path=>path.split('/').pop()
 const changed=d=>d.base===null||d.state.sliceDoc()!==d.base
@@ -130,6 +131,7 @@ export function createEditor({$,el,button,call,scope:terminalScope,renderDiff,pr
     empty.textContent='Выберите файл слева или создайте новый'
     if(d){
       mode.value=d.mode
+      d.state=d.state.update({effects:editorTheme.reconfigure(currentTheme())}).state
       view=new EditorView({parent:area,state:d.state})
       view.scrollDOM.scrollTop=d.scroll||0
       view.focus()
@@ -214,7 +216,7 @@ export function createEditor({$,el,button,call,scope:terminalScope,renderDiff,pr
       const mode=/nginx/i.test(path)&&ext==='conf'?'Nginx':Object.hasOwn(extensions,ext)?extensions[ext]:'Текст'
       const d={base:content,digest,path,mode,eol:content?.includes('\r\n')?'\r\n':'\n'}
       d.state=EditorState.create({doc:content||'',extensions:[
-        search({top:true}),basicSetup,oneDark,phrases,language.of(modes[mode]()),keymap.of([indentWithTab]),
+        search({top:true}),basicSetup,editorTheme.of(currentTheme()),phrases,language.of(modes[mode]()),keymap.of([indentWithTab]),
         EditorState.lineSeparator.of(d.eol),
         EditorView.domEventHandlers({scroll:(_,v)=>{d.scroll=v.scrollDOM.scrollTop}}),
         EditorView.updateListener.of(u=>{d.state=u.state;sync()})

@@ -25,13 +25,13 @@ final class WorkflowRunner {
         let op=b["op"] as? String
         let infra=op=="infraRead" || op=="infraWrite"
         let git=op=="gitRead" || op=="gitWrite"
-        let scriptMode=infra || git
+        let scriptMode=infra || git || op=="memoryScan"
         guard id>0,running[id]==nil,running.count<6,
               let text=b["text"] as? String,!text.isEmpty,text.utf8.count<=(scriptMode ? 140000 : 16384),
               !text.contains(where:{(!scriptMode && $0.isNewline) || $0.asciiValue==0}),
               let timeout=b["timeout"] as? Int,(1...3600).contains(timeout),
               let dest=b["dest"] as? String, !infra || dest.hasPrefix("ssh:") else {throw Failure("Проверьте параметры шага или дождитесь свободного процесса.")}
-        let maxOutput=git ? 1048576 : (infra || op=="monitorPoll" ? 262144 : 32768)
+        let maxOutput=op=="memoryScan" ? 4194304 : git ? 1048576 : (infra || op=="monitorPoll" ? 262144 : 32768)
         let p=Process(),input=Pipe(),output=Pipe()
         if dest=="mac" {
             guard let cwd=b["cwd"] as? String,cwd.hasPrefix("/") else {throw Failure("Укажите абсолютный путь на Mac.")}

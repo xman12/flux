@@ -1,0 +1,14 @@
+Node v26.13.0
+journalBytes 4197949
+journalQuery { runs: 30, medianMs: 3.22, p95Ms: 3.47 }
+journalFullJSON { runs: 30, medianMs: 2.19, p95Ms: 3.17 }
+projectBytes 3571200
+wordRank100 { runs: 20, medianMs: 1.6, p95Ms: 2.48 }
+hybridRank100 { runs: 20, medianMs: 1.16, p95Ms: 1.53 }
+wordRank2400 { runs: 20, medianMs: 27.17, p95Ms: 30.98 }
+hybridRank2400 { runs: 20, medianMs: 29.27, p95Ms: 29.71 }
+contextFor1000pairs { runs: 50, medianMs: 0.03, p95Ms: 0.18 }
+singleJournalEntry1000 { runs: 7, medianMs: 0.01, p95Ms: 0.01 }
+singleJournalEntry2000 { runs: 7, medianMs: 0.01, p95Ms: 0.01 }
+singleJournalEntry4000 { runs: 7, medianMs: 0.02, p95Ms: 0.03 }
+singleJournalEntry8000 { runs: 7, medianMs: 0.04, p95Ms: 0.04 }

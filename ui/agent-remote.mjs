@@ -226,7 +226,7 @@ export function attachAgentRemote(t) {
     } else if (a.marker && /^\d{1,3}$/.test(action)) {
       // Data payloads are captured from the raw stream by the echo filter;
       // run output is read from the rendered buffer between the markers.
-      const out = a.raw !== undefined ? a.raw : (a.marker.isDisposed ? '' : readOutput(t.term, a.marker))
+      const out = a.raw !== undefined ? a.raw : readOutput(t.term, a.marker)
       const code = Number(action)
       a.marker.dispose()
       clearTimeout(a.timer)

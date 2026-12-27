@@ -62,6 +62,27 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         let base = try endpoint(body["base"] as? String ?? "")
         let chat = body["op"] as? String == "chat"
         let token = try (body["token"] as? String) ?? key(base)
+        if body["op"] as? String == "embeddings" {
+            guard let url=URL(string:base+"/embeddings"),let model=body["model"] as? String,!model.isEmpty,
+                  let texts=body["input"] as? [String],(1...16).contains(texts.count),texts.allSatisfy({!$0.isEmpty && $0.utf8.count<=32000})
+            else {throw Failure("Проверьте параметры embedding-модели.")}
+            var req=URLRequest(url:url)
+            req.httpMethod="POST"
+            req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            if !token.isEmpty {req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")}
+            req.httpBody=try JSONSerialization.data(withJSONObject:["model":model,"input":texts] as Object)
+            let json=try await fetch(req)
+            guard let data=json["data"] as? [Object],data.count==texts.count else {throw Failure("API не вернул векторы для всех фрагментов.")}
+            var vectors=Array(repeating:[Double](),count:texts.count)
+            for (i,item) in data.enumerated(){
+                let n=item["index"] as? Int ?? i
+                guard vectors.indices.contains(n),vectors[n].isEmpty,let vector=item["embedding"] as? [Double],
+                      (1...8192).contains(vector.count),vector.allSatisfy({$0.isFinite})
+                else {throw Failure("Некорректный вектор от API.")}
+                vectors[n]=vector
+            }
+            return ["vectors":vectors,"tokens":(json["usage"] as? Object)?["total_tokens"] as? Int ?? 0] as Object
+        }
         guard let url = URL(string:base + (chat ? "/chat/completions" : "/models")) else { throw Failure("Некорректный адрес") }
         var request = URLRequest(url:url)
         if !chat { request.timeoutInterval = 15 }
@@ -86,14 +107,22 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             let code=(response as? HTTPURLResponse)?.statusCode ?? 0
             if (200...299).contains(code) && response.mimeType?.lowercased()=="text/event-stream" {
                 var decoder=ChatStream()
-                for try await line in bytes.lines {
+                var pending=Data(),total=0
+                for try await byte in bytes {
+                    total+=1
+                    if total>16_777_216 || pending.count>2_097_152 {throw Failure("Превышен лимит потока ИИ. Сократите запрос.")}
+                    if byte != 10 && byte != 13 {pending.append(byte);continue}
                     try Task.checkCancellation()
+                    if pending.isEmpty {continue}
+                    guard let line=String(data:pending,encoding:.utf8) else{throw Failure("Некорректный UTF-8 в потоке.")}
+                    pending.removeAll(keepingCapacity:true)
                     if let chunk=try decoder.receive(line) {
                         if first == nil {first = -start.timeIntervalSinceNow}
                         await onChunk?(chunk)
                     }
                     if decoder.done {break}
                 }
+                if !pending.isEmpty {_ = try decoder.receive(String(decoding:pending,as:UTF8.self))}
                 json=try decoder.response()
             } else {
                 // Some compatible servers ignore stream=true and send one JSON response.
@@ -155,7 +184,12 @@ final class Provider: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     }
 
     private func fetch(_ request:URLRequest) async throws -> Object {
-        let (data,response) = try await session.data(for:request)
+        let (bytes,response) = try await session.bytes(for:request)
+        var data=Data()
+        for try await byte in bytes{
+            if data.count>=16_777_216 {throw Failure("Ответ API слишком большой.")}
+            data.append(byte)
+        }
         return try decode(data,response)
     }
     private func decode(_ data:Data,_ response:URLResponse) throws -> Object {

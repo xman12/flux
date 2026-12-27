@@ -20,7 +20,7 @@ COPY native ./native
 COPY docker/pty_linux.c ./docker/
 
 # Node-бандл UI
-RUN node_modules/.bin/esbuild ui/main.js --bundle --minify --outfile=dist/main.js
+RUN node ui/bundle.mjs dist/main.js
 
 # Нативный pty-модуль для Linux (forkpty из libutil, имя процесса из /proc)
 RUN gcc -c docker/pty_linux.c -o dist/pty.o

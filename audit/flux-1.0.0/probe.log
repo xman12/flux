@@ -1,0 +1,37 @@
+dist/FluxProbe.app: replacing existing signature
+readyMs 1017.58
+readyMs 532.12
+readyMs 535.63
+readyMs 498.97
+readyMs 545.33
+idleCPUpercent 2.8236311227809114
+rssMiB one 124.328125 pty 1
+initialFlags [true,true,true]
+offFlags [false,false,false]
+layout {"width":1240,"height":790,"nav":140,"header":1240,"offscreen":[],"composer":716,"unnamed":["hide"]}
+layout {"width":980,"height":790,"nav":132,"header":980,"offscreen":[],"composer":716,"unnamed":["hide"]}
+layout {"width":900,"height":790,"nav":106,"header":900,"offscreen":[],"composer":716,"unnamed":["hide"]}
+layout {"width":820,"height":790,"nav":26,"header":820,"offscreen":[],"composer":716,"unnamed":["hide"]}
+layout {"width":780,"height":480,"nav":0,"header":782,"offscreen":["settings"],"composer":419,"unnamed":["hide"]}
+tinyMs 120 p50 24.198916624300182 p95 36.58912505488843 max 42.691375012509525 blocks 100
+bulk 500 46.16 {"display":"1\n492\n493\n494\n495\n496\n497\n498\n499\n500\nEND-500","more":"Показать полностью (501 строк)"}
+historyTail "90\n491\n492\n493\n494\n495\n496\n497\n498\n499\n500\nEND-500"
+bulk 3000 48.30 {"display":"\n1992\n1993\n1994\n1995\n1996\n1997\n1998\n1999\n2000","more":"Показать полностью (2000 строк)"}
+historyTail "2\n2993\n2994\n2995\n2996\n2997\n2998\n2999\n3000\nEND-3000"
+bulk 15000 61.98 {"display":"Вывод больше недоступен"}
+historyTail "eq 1 15000; echo END-15000\nВывод больше недоступен"
+rssMiB after-output 155.375 pty 1
+longLineMs 1000 40.91
+longLineMs 2000 42.42
+longLineMs 4000 66.38
+longLineMs 8000 148.86
+rssMiB before-tabs 155.375 pty 1
+openSevenMs 198.20
+rssMiB eight 155.4375 pty 8
+newFlags [true,true,true]
+rssMiB after-close 155.5 pty 1
+oldFlags [false,false,false]
+rssMiB cycle-1 155.5625 pty 1
+rssMiB cycle-2 155.578125 pty 1
+rssMiB cycle-3 155.59375 pty 1
+uiErrors 0

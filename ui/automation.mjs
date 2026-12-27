@@ -145,7 +145,7 @@ export function automation({$,el,button,call,active,servers,profile,nextId,notic
     const timeout=field(settings,'Таймаут шага, с',item.timeout)
     timeout.type='number';timeout.min=1;timeout.max=3600
     right.oninput=()=>{dirty=true;msg('Несохранённые изменения')}
-    if(item.rule)el('p',right,'Следующий запуск · '+stamp(item.rule.next)+'. Сохранение изменений отключит расписание.')
+    if(item.rule)el('p',right,item.rule.paused?'Приостановлено после восстановления. Задайте расписание заново.':'Следующий запуск · '+stamp(item.rule.next)+'. Сохранение изменений отключит расписание.')
     el('small',right,'Сценарии сохраняются на Mac. Не записывайте в них пароли и токены.')
     const row=el('div',right,'','row wf-actions')
     function draft(){
@@ -249,7 +249,7 @@ export function automation({$,el,button,call,active,servers,profile,nextId,notic
       const r=x.rule,row=el('div',panel,'','row wf-card')
       const desc=el('div',row,'','space')
       el('strong',desc,x.name)
-      el('div',desc,stamp(r.next)+' · '+({once:'Один раз',daily:'Ежедневно',interval:'Каждые '+r.minutes+' мин'})[r.kind])
+      el('div',desc,(r.paused?'Приостановлено · ':'')+stamp(r.next)+' · '+({once:'Один раз',daily:'Ежедневно',interval:'Каждые '+r.minutes+' мин'})[r.kind])
       el('small',desc,r.snapshot.hosts.map(h=>h.label).join(', '))
       button(row,'Search','Просмотр',()=>{
         ask(x.name,stamp(r.next))
@@ -341,7 +341,7 @@ export function automation({$,el,button,call,active,servers,profile,nextId,notic
     try{
       for(const x of store.items){
         const r=x.rule,now=Date.now()
-        if(!r||r.next>now)continue
+        if(!r||r.paused||r.next>now)continue
         if(job&&now-r.next<=60000)continue
         const next=nextTime(r,now)
         x.rule=next?{...r,next}:null

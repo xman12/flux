@@ -1,0 +1,37 @@
+dist/FluxProbe.app: replacing existing signature
+readyMs 846.29
+readyMs 561.21
+readyMs 573.33
+readyMs 540.98
+readyMs 576.03
+idleCPUpercent 3.2947754355304717
+rssMiB one 117.65625 pty 1
+initialFlags [false,false,false]
+offFlags [false,false,false]
+layout {"width":1240,"height":790,"nav":140,"header":1240,"offscreen":[],"composer":716,"unnamed":[]}
+layout {"width":980,"height":790,"nav":132,"header":980,"offscreen":[],"composer":716,"unnamed":[]}
+layout {"width":900,"height":790,"nav":132,"header":900,"offscreen":[],"composer":716,"unnamed":[]}
+layout {"width":820,"height":790,"nav":132,"header":820,"offscreen":[],"composer":716,"unnamed":[]}
+layout {"width":780,"height":480,"nav":132,"header":780,"offscreen":[],"composer":419,"unnamed":[]}
+tinyMs 120 p50 22.055708337575197 p95 38.121208315715194 max 39.416333311237395 blocks 100
+bulk 500 42.29 {"display":"1\n492\n493\n494\n495\n496\n497\n498\n499\n500\nEND-500","more":"Показать полностью (501 строк)"}
+historyTail "90\n491\n492\n493\n494\n495\n496\n497\n498\n499\n500\nEND-500"
+bulk 3000 54.09 {"display":"3\n2994\n2995\n2996\n2997\n2998\n2999\n3000\nEND-3000","more":"Показать полностью (3001 строк)"}
+historyTail "2\n2993\n2994\n2995\n2996\n2997\n2998\n2999\n3000\nEND-3000"
+bulk 15000 71.52 {"display":"14995\n14996\n14997\n14998\n14999\n15000\nEND-15000","more":"Показать конец (4097 строк)"}
+historyTail "4994\n14995\n14996\n14997\n14998\n14999\n15000\nEND-15000"
+rssMiB after-output 155.953125 pty 1
+longLineMs 1000 40.34
+longLineMs 2000 41.29
+longLineMs 4000 39.75
+longLineMs 8000 46.06
+rssMiB before-tabs 155.96875 pty 1
+openSevenMs 183.31
+rssMiB eight 156.03125 pty 8
+newFlags [false,false,false]
+rssMiB after-close 156.046875 pty 1
+oldFlags [false,false,false]
+rssMiB cycle-1 156.125 pty 1
+rssMiB cycle-2 156.125 pty 1
+rssMiB cycle-3 156.15625 pty 1
+uiErrors 0

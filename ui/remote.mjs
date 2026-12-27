@@ -12,16 +12,30 @@ export function remoteCommand(cmd,posix=false){
   return {token,line:"/bin/sh -c '"+line.replaceAll("'","'\\''")+"'"}
 }
 
+// A reset or cleared buffer must never expose an earlier command.
+export const scrollback=12000
+export function overflowed(term,marker){
+  return !!marker?.isDisposed&&term.buffer.normal.baseY>=scrollback&&term.buffer.active?.type==='normal'
+}
 export function readOutput(term,marker){
   const buf=term.buffer.normal
+  const lost=overflowed(term,marker)
+  if(!marker||marker.isDisposed&&!lost)return ''
   const end=buf.baseY+buf.cursorY
-  const first=marker&&!marker.isDisposed?marker.line:Math.max(0,end-500)
-  let out=''
-  for(let i=Math.max(first,end-500);i<=end;i++){
+  const first=lost?0:marker.line
+  const from=Math.max(first,end-4096)
+  const lines=[]
+  let length=0,i=end
+  for(;i>=from&&length<100000;i--){
     const line=buf.getLine(i)
-    if(line)out+=(line.isWrapped?'':'\n')+line.translateToString(true)
+    if(!line)continue
+    const text=(line.isWrapped?'':'\n')+line.translateToString(true)
+    lines.push(text)
+    length+=text.length
   }
-  return out.trim().slice(-30000)
+  const text=lines.reverse().join('').trim()
+  const cut=lost||i>=first||text.length>100000
+  return (cut?'… начало пропущено · сохранён конец вывода\n':'')+text.slice(-100000)
 }
 
 export function cancelFollow(t){
@@ -42,7 +56,7 @@ export function watchRemote(t,complete){
       f.start=Date.now()
     }else if(f.marker&&/^\d{1,3}$/.test(action)){
       // Never include scrollback from before the command if the buffer was reset.
-      const out=f.marker.isDisposed?'Вывод вышел за пределы буфера.':readOutput(t.term,f.marker)
+      const out=f.marker.isDisposed&&!overflowed(t.term,f.marker)?'Вывод вышел за пределы буфера.':readOutput(t.term,f.marker)
       const block={cmd:f.cmd,out,code:Number(action),time:Date.now()-f.start,ssh:true}
       cancelFollow(t)
       complete(t,f,block)

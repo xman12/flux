@@ -1,17 +1,16 @@
-export const lan='http://192.168.31.106:8888/v1'
 const defaults=[
   ['Ollama','http://127.0.0.1:11434/v1','qwen3-vl:4b'],
   ['LM Studio','http://127.0.0.1:1234/v1'],
   ['OpenRouter','https://openrouter.ai/api/v1'],
   ['OpenAI','https://api.openai.com/v1'],
-  ['Свой API 1',''],['Свой API 2',''],['Свой API 3',''],['Unsloth Studio · LAN',lan]
+  ['Свой API 1',''],['Свой API 2',''],['Свой API 3',''],['Свой API · LAN','']
 ]
 export const roles={chat:'Чат',agent:'Агент',auto:'Автоанализ'}
 export const makeProfile=(uid,name='Новый профиль')=>({uid,name,base:'',model:'',stream:true,includeUsage:false,budget:32000,compact:true,inPrice:null,outPrice:null})
 export function migrateConfig(old){
   if(old?.version===2)return old
   const profiles=[]
-  const selected=old?.index??7
+  const selected=old?.index??0
   for(const [i,[name,base,model='']] of defaults.entries()){
     const item=old?.profiles?.[i]??{base,model}
     if(!item.base&&!item.model&&i!==selected)continue

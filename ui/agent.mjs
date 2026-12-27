@@ -267,6 +267,7 @@ async function executeTool(tool, args, deps) {
       return await exec.run(command)
     }
     default:
+      if(typeof tool==='string'&&tool.startsWith('mcp_')&&exec.mcp)return await exec.mcp(tool,deps.raw)
       return {error: 'Неизвестный инструмент: ' + tool}
   }
 }
@@ -334,7 +335,7 @@ export async function runAgent(task, deps) {
 
       let result
       try {
-        result = await executeTool(name, args, {exec, approve, autoApprove})
+        result = await executeTool(name, args, {exec, approve, autoApprove,raw:call.arguments})
       } catch (e) {
         if(e?.stopTask)throw e
         result = {error: errorText(e)}

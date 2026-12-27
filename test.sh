@@ -5,10 +5,15 @@ bash build.sh
 node tests/remote.mjs
 node tests/manual.mjs
 node tests/workspace.mjs
+node tests/stability.mjs
 node tests/workflows.mjs
 node tests/monitor.mjs
 node tests/infra.mjs
 node tests/git.mjs
+node tests/knowledge.mjs
+node tests/journal.mjs
+node tests/appearance.mjs
+node tests/mcp.mjs
 node tests/model-config.mjs
 node tests/ssh.mjs
 node tests/filter.mjs
@@ -24,7 +29,7 @@ bash tests/fs.sh
 dest=$(mktemp -d dist/.test.XXXXXXXX)/FluxTests.app
 mkdir -p dist/test-home
 ditto dist/Flux.app "$dest"
-swiftc -D TESTING -module-cache-path "$PWD/dist/cache" -import-objc-header native/pty.h native/*.swift tests/check.swift dist/pty.o -o "$dest/Contents/MacOS/Flux"
+swiftc -D TESTING -module-cache-path "$PWD/dist/cache" -import-objc-header native/pty.h native/*.swift tests/check.swift tests/mcp-check.swift tests/release-check.swift dist/pty.o -o "$dest/Contents/MacOS/Flux"
 codesign --force --sign - "$dest"
 mkdir -p dist/fixture
 clang tests/session.c -o dist/fixture/ssh
@@ -54,6 +59,7 @@ mock=$!
 trap 'kill "$mock" 2>/dev/null || true; wait "$mock" 2>/dev/null || true; unlink "$portfile"' EXIT
 for n in {1..50}; do [ -s "$portfile" ] && break; sleep .1; done
 read -r api sshport user < "$portfile"
+export FLUX_MCP_NODE="$(command -v node)"
 export FLUX_TEST_LAYOUT=$(uuidgen)
 FLUX_SSH_USER="$user" FLUX_SSH_PORT="$sshport" FLUX_MOCK_PORT="$api" ZDOTDIR="$PWD/dist/test-home" "$dest/Contents/MacOS/Flux"
 FLUX_RESTORE_CHECK=1 FLUX_MOCK_PORT="$api" ZDOTDIR="$PWD/dist/test-home" "$dest/Contents/MacOS/Flux"

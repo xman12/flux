@@ -14,19 +14,22 @@
 <button id="splitDown" title="Разделить снизу ⇧⌘D" data-icon="Rows2"></button>
 <button id="search" title="Поиск ⌘F" data-icon="Search"></button>
 <button id="viewmode" title="Блочный режим · переключить на классический терминал" data-icon="Rows3"></button>
-<button id="history" title="Блоки команд ⌘Y" data-icon="History"></button>
+<button id="history" title="Блоки команд ⌘Y · Общая история ⇧⌘Y" data-icon="History"></button>
 <button id="toggle" title="Ассистент ⌘J" data-icon="PanelRight"></button>
-<button id="settings" title="Настройки ⌘," data-icon="Settings"></button></header>
+<button id="lookButton" title="Персонализация ⌥⌘," data-icon="Settings"></button>
+<button id="settings" title="Настройки моделей ⌘," data-icon="Box"></button></header>
 <main><section><div id="terminals"></div>
 <form id="find" hidden><input placeholder="Найти в терминале"><button data-icon="ArrowDown"></button><button type="button" data-icon="X"></button></form>
 <div id="blocks" hidden></div></section>
 <aside>
-<div class="heading"><span data-icon="Sparkles"></span> Ассистент <div class="space"></div><button id="reset" title="Новый чат" data-icon="SquarePen"></button><button id="hide" data-icon="X"></button></div>
+<div class="heading"><span data-icon="Sparkles"></span> Ассистент <div class="space"></div><button id="mcpButton" title="Центр MCP ⇧⌘B" data-icon="Workflow">MCP</button><button id="memoryButton" title="Память проектов ⇧⌘L" data-icon="Brain"></button><button id="reset" title="Новый чат" data-icon="SquarePen"></button><button id="hide" title="Скрыть ассистента" data-icon="X"></button></div>
+<button id="memoryBadge" hidden></button>
 <button id="profile"><span data-icon="Box"></span><strong></strong><span data-icon="ChevronDown"></span></button>
 <button id="roleSummary" title="Назначения моделей"></button>
 <div class="row" id="tools"><label class="row" title="Добавлять текущий экран к каждому вопросу"><input type="checkbox" id="live">Экран в чате</label><button id="analyze" data-icon="Search">Разобрать</button></div>
 <div class="row" id="macTools"><label class="row"><input type="checkbox" id="mac">Автоанализ команд на Mac</label><small id="macStatus" aria-live="polite"></small></div>
 <div class="row" id="manualTools"><label class="row"><input type="checkbox" id="manual">Автоанализ моих команд SSH</label><button id="manualStatus" disabled aria-live="polite"></button></div>
+<button id="queueWarning" hidden aria-live="polite"></button>
 <div class="row" id="agentTools"><label class="row" title="Агент сам читает проект, создаёт файлы и выполняет команды"><input type="checkbox" id="agent">Агент</label><label class="row" id="agentAutoWrap" hidden title="Не спрашивать подтверждения до конца задачи"><input type="checkbox" id="agentAuto">Автономно</label></div>
 <div id="agentPolicy" hidden>
 <div class="row"><select id="access" aria-label="Доступ агента"><option value="confirm">Подтверждать изменения</option><option value="read">Только чтение</option></select><button id="serviceSettings" data-icon="Settings">Сервис</button></div>
@@ -38,7 +41,12 @@
 <div class="row"><button id="attach" data-icon="Paperclip" title="Прикрепить выделение или последний блок">Контекст</button><div class="space"></div><button id="send" data-icon="ArrowUp"></button></div></div>
 <small>Команды выполняются после подтверждения</small>
 </aside></main>
-<footer><span class="brand" data-icon="Terminal">Flux</span><span id="dir" data-icon="Folder"></span><div class="space"></div><span id="status"></span><span id="size"></span><span id="shellKind">zsh</span></footer>
+<footer><button id="releaseButton" title="Обновления и диагностика">Flux</button><span id="dir" data-icon="Folder"></span><div class="space"></div><span id="status"></span><span id="size"></span><span id="shellKind">zsh</span></footer>
+<dialog id="releases"></dialog>
+<dialog id="mcp"></dialog><dialog id="mcpReview"></dialog>
+<dialog id="appearance"></dialog>
+<dialog id="journal"></dialog><dialog id="journalPrefs"></dialog><dialog id="journalConfirm"></dialog>
+<dialog id="memory"></dialog><dialog id="memoryReview"></dialog>
 <dialog id="gitCenter"></dialog><dialog id="gitReview"></dialog>
 <dialog id="infra"></dialog><dialog id="infraDialog"></dialog>
 <dialog id="monitor"></dialog><dialog id="monDialog"></dialog>

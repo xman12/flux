@@ -3,14 +3,15 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {observeManual} from '../ui/manual.mjs'
 
 const csi={}
-let parsed,osc,bufferChange,lines=[],pid=-42
+let marker,feed,parsed,osc,bufferChange,lines=[],pid=-42
 const results=[]
 const b={type:'normal',baseY:0,get cursorY(){return lines.length-1},get cursorX(){return lines.at(-1).length},
   getLine:i=>({translateToString:trim=>trim?lines[i].trimEnd():lines[i]})}
 const term={
   modes:{bracketedPasteMode:false},
   buffer:{normal:b,active:b,onBufferChange:handler=>bufferChange=handler},
-  registerMarker:()=>({line:b.cursorY,dispose(){}}),
+  registerMarker:()=>marker={line:b.cursorY,dispose(){}},
+  onLineFeed:handler=>feed=handler,
   parser:{registerCsiHandler:({final},fn)=>csi[final]=fn,registerOscHandler:(n,handler)=>{assert.equal(n,133);osc=handler}},
   onWriteParsed:handler=>parsed=handler
 }
@@ -90,3 +91,16 @@ manual.reset()
 await delay(420)
 assert.equal(results.length,5)
 console.log('PASS prompt redraw, terminal replies, plain prompts and cancelled wait')
+submit('alice@box:~$ ')
+lines=['alice@box:~$ seq 1 15000','1']
+feed()
+marker.isDisposed=true
+marker.line=-1
+b.baseY=12000
+lines=['15000','alice@box:~$ ']
+b.getLine=i=>({translateToString:()=>lines[i-b.baseY]??'more'})
+parsed()
+await delay(420)
+assert.equal(results.at(-1).cmd,'seq 1 15000')
+assert.match(results.at(-1).out,/начало пропущено[\s\S]*15000$/)
+console.log('PASS visible SSH echo and output tail after scrollback eviction')

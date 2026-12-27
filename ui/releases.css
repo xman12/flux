@@ -1,0 +1,20 @@
+#releases{width:min(800px,94vw);height:min(670px,92vh);padding:0;background:var(--panel)}
+#releases[open]{display:flex;flex-direction:column}
+.rel-top,.rel-tabs,.rel-foot{padding:12px 20px}
+.rel-top strong{font-size:16px}
+.rel-tabs{border-bottom:1px solid var(--line);padding-top:0}
+.rel-tabs button{padding:8px 13px}
+.rel-tabs .on,#releaseButton.available,#releases .good{color:var(--mint)}
+#releaseButton.available:after{content:' •'}
+#releases .bad{color:#ff9797}
+.rel-page{flex:1;overflow:auto;background:var(--bg);padding:20px 24px;min-height:0;overflow-wrap:anywhere;user-select:text}
+.rel-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.rel-card strong{font-size:18px}
+.rel-page p,.rel-foot{font-size:12px;color:var(--muted);line-height:1.55}
+.rel-card p{margin:5px 0 0}
+.rel-page h3{margin:20px 0 8px}
+.rel-line{padding:11px 0;border-bottom:1px solid var(--line)}
+.rel-line>div:last-child{max-width:68%;text-align:right}
+.rel-page pre{max-height:none;line-height:1.7;background:var(--panel)}
+.rel-foot{border-top:1px solid var(--line)}
+#releaseButton{font-size:11px;padding:0 3px}

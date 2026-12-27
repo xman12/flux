@@ -1,3 +1,4 @@
+import {overflowed} from './remote.mjs'
 // Only use terminal echo, never buffered keystrokes, as the command text.
 const auth=/password|passphrase|парол[ья]|verification code|passcode|one.time|authenticator|yes\/no|enter pin|код подтверждения/i
 const sensitive=/\b(?:passwd|sshpass|private.key)\b/i
@@ -32,16 +33,25 @@ export function observeManual(term,{enabled,target,complete,notify,precise=()=>f
     generation++
     discard()
   }
+  // Cache only visible echo after the terminal advances past the command.
+  term.onLineFeed?.(()=>{
+    const job=pending
+    if(!job?.submitted||job.echo!==undefined||job.marker.isDisposed)return
+    const b=term.buffer.normal,row=job.marker.line
+    if(b.baseY+b.cursorY<=row)return
+    job.echo=b.getLine(row)?.translateToString(true)
+  })
   function finish(){
     const job=pending
     if(!job?.submitted||!job.ready)return
     const {y,text}=cursor(term)
     const b=term.buffer.normal
-    const first=job.marker.line
-    if(first<0||y<=first||job.marker.isDisposed)return discard('Вывод недоступен')
-    let command=b.getLine(first)?.translateToString(true)||''
+    const lost=overflowed(term,job.marker)
+    const first=lost?0:job.marker.line
+    if(first<0||y<=first||job.marker.isDisposed&&!lost)return discard('Вывод недоступен')
+    let command=lost?job.echo||'':b.getLine(first)?.translateToString(true)||''
     let row=first+1
-    while(row<y&&b.getLine(row)?.isWrapped&&command.length<=4096){
+    while(!lost&&row<y&&b.getLine(row)?.isWrapped&&command.length<=4096){
       command+=b.getLine(row++).translateToString(true)
     }
     const prefix=job.prefix.trimEnd()
@@ -60,7 +70,7 @@ export function observeManual(term,{enabled,target,complete,notify,precise=()=>f
     }
     if(text.endsWith(job.prefix))out+='\n'+text.slice(0,-job.prefix.length)
     if(/-----BEGIN [^-]*PRIVATE KEY-----|\b(?:password|passphrase|verification code|пароль):/i.test(out))return discard('Пропущено · секреты')
-    const block={ssh:true,manual:true,cmd,out:out.trim().slice(-30000),code:job.code??null,time:Date.now()-job.start}
+    const block={ssh:true,manual:true,cmd,out:(lost||y-row>500||out.length>30000?'… начало пропущено\n':'')+out.trim().slice(-30000),code:job.code??null,time:Date.now()-job.start}
     discard()
     // Same foreground OpenSSH process before submitting and after completion.
     Promise.all([job.target,target()]).then(([start,end])=>{
@@ -72,7 +82,7 @@ export function observeManual(term,{enabled,target,complete,notify,precise=()=>f
   function inspect(){
     const job=pending
     if(!job?.submitted)return
-    if(!enabled()||term.buffer.active.type!=='normal'||job.marker.isDisposed)return discard()
+    if(!enabled()||term.buffer.active.type!=='normal'||job.marker.isDisposed&&!overflowed(term,job.marker))return discard()
     clearTimeout(job.timer)
     job.ready=false
     const {y,text}=cursor(term)
