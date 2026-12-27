@@ -16,7 +16,7 @@ export function entry(block,host,dir,settings,now=Date.now()){
   const clean=redact(out)
   return {id:crypto.randomUUID(),at:now,host:host.slice(0,320),dir:dir.slice(0,1024),ssh:!!block.ssh,
     cmd,out:clean.slice(-16000),cut:clean.length>16000,code:block.code??null,time:block.time||0,star:false,
-    disk:['commands','full'].includes(settings.mode),output:settings.mode==='full'}
+    disk:['commands','full'].includes(settings.mode)||settings.mode==='ssh'&&!!block.ssh,output:settings.mode==='full'}
 }
 export function limit(rows,settings,now=Date.now()){
   const cutoff=now-settings.days*86400000

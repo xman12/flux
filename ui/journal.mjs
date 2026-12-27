@@ -1,3 +1,4 @@
+import {sshHistory} from './ssh-input.mjs'
 import {defaults,entry,limit,snapshot,search} from './journal-data.mjs'
 import './journal.css'
 
@@ -37,7 +38,7 @@ export function createJournal({$,el,button,call,preview,replay}){
   const list=el('div',body,'','journal-list'),detail=el('div',body,'','journal-detail')
   const status=el('div',box,'','journal-status')
   function message(){
-    status.textContent=fault|| (writing?'Сохранение…':({off:'Сбор выключен',session:'Только в памяти',commands:'На диске · команды без вывода',full:'На диске · команды и вывод'})[settings.mode]+'   ·   Срок хранения до '+settings.days+' дн.   ·   До 1 000 записей или 5 МБ')
+    status.textContent=fault|| (writing?'Сохранение…':({off:'Сбор выключен',session:'Только в памяти',ssh:'На диске · только команды SSH',commands:'На диске · команды без вывода',full:'На диске · команды и вывод'})[settings.mode]+'   ·   Срок хранения до '+settings.days+' дн.   ·   До 1 000 записей или 5 МБ')
   }
   async function save(){
     dirty=true
@@ -55,7 +56,7 @@ export function createJournal({$,el,button,call,preview,replay}){
   const ready=call('memoryLoad',{slot:'journal'}).then(text=>{
     if(text){
       const db=JSON.parse(text)
-      if(!Array.isArray(db.rows)||!['session','off','commands','full'].includes(db.settings.mode))throw Error('Неверный формат')
+      if(!Array.isArray(db.rows)||!['session','off','commands','full','ssh'].includes(db.settings.mode))throw Error('Неверный формат')
       settings=db.settings
       rows=limit(db.rows,settings)
       if(rows.length!==db.rows.length)dirty=true
@@ -70,14 +71,16 @@ export function createJournal({$,el,button,call,preview,replay}){
     if(box.open)refresh()
   }
   setInterval(prune,60000)
-  function record(block,hostName,path){
+  function record(block,hostName,path,previous){
     if(!loaded)return
     const row=entry(block,hostName,path,settings)
     if(!row)return
+    if(previous&&row.ssh&&rows.some(r=>r.id===previous&&r.host===row.host))row.after=previous
     const before=rows.length
     rows=limit([row,...rows],settings)
     if(row.disk||rows.length<=before&&settings.mode!=='session')save()
     if(box.open){hosts();refresh()}
+    return row
   }
   function hosts(){
     const prev=host.value
@@ -160,7 +163,7 @@ export function createJournal({$,el,button,call,preview,replay}){
     el('strong',bar,'Хранение общей истории')
     el('div',bar,'','space')
     button(bar,'X','',()=>prefs.close())
-    const mode=select(el('label',prefs,'Новые команды'),[['off','Отключить сбор'],['session','Только в памяти'],['commands','Сохранять команды без вывода'],['full','Сохранять команды и вывод']])
+    const mode=select(el('label',prefs,'Новые команды'),[['off','Отключить сбор'],['session','Только в памяти'],['ssh','Сохранять только команды SSH без вывода'],['commands','Сохранять команды без вывода'],['full','Сохранять команды и вывод']])
     mode.id='journalMode';mode.value=settings.mode
     const days=select(el('label',prefs,'Срок хранения'),[1,7,30,90].map(n=>[n,n+' дн.']))
     days.value=settings.days
@@ -176,7 +179,7 @@ export function createJournal({$,el,button,call,preview,replay}){
       settings={mode:mode.value,days:Number(days.value),exclude:exclude.value.trim()}
       rows=limit(rows,settings)
       for(const r of rows){
-        r.disk=r.disk&&['commands','full'].includes(settings.mode)
+        r.disk=r.disk&&(['commands','full'].includes(settings.mode)||settings.mode==='ssh'&&r.ssh)
         r.output=r.output&&settings.mode==='full'
       }
       hosts();refresh();await save();prefs.close()
@@ -189,5 +192,9 @@ export function createJournal({$,el,button,call,preview,replay}){
     if($('dialog[open]'))return
     prune();hosts();message();box.showModal();refresh();q.select()
   }
-  return {record,show,enabled:()=>loaded&&settings.mode!=='off'}
+  function predictions(host,dir,previous){
+    if(!loaded||settings.mode==='off')return []
+    return sshHistory(rows,host,dir,rows.find(r=>r.id===previous)?.cmd||'')
+  }
+  return {record,show,predictions,configure,mode:()=>settings.mode,enabled:()=>loaded&&settings.mode!=='off'}
 }

@@ -338,6 +338,10 @@ final class CompletionTests {
         expect("cyrillic uppercase prefix", "cat ПРИВ", cwd: uni, path: pathBin, start: 4, words: ["привет.txt"])
         expect("space in filename is a full replacement", "cat my", cwd: uni, path: pathBin, start: 4, words: ["my file.txt", "my file2.txt"])
 
+        expect("cd lists only folders", "cd ", cwd: data, path: pathBin, start: 3, words: ["docs/"])
+        expect("cd excludes files", "cd fi", cwd: data, path: pathBin, start: 3, words: [])
+        expect("escaped space", "cat my\\ fi", cwd: uni, path: pathBin, start: 4, words: ["my file.txt", "my file2.txt"])
+
         // MARK: Missing directories never throw or crash
         let missing = root + "/missing-" + String(UUID().uuidString.prefix(8))
         expect("missing cwd argument", "cat fi", cwd: missing, path: pathBin, start: 4, words: [])

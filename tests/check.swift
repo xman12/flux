@@ -328,6 +328,25 @@ import WebKit
                 true
                 """)
             try await check("document.querySelector('.cpop').hidden")
+            _ = try await js("""
+                var editFlux=value=>{ta.value=value;ta.dispatchEvent(new Event('input',{bubbles:true}))}
+                var keyFlux=key=>ta.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))
+                editFlux('git ch')
+                editFlux('git sta')
+                true
+                """)
+            try await check("!document.querySelector('.cpop').hidden && document.querySelector('.cpop-item.on .cpop-label').textContent==='status' && ta.value==='git sta'")
+            _ = try await js("keyFlux('ArrowDown');keyFlux('ArrowDown');keyFlux('Enter');true")
+            try await check("ta.value==='git stash' && document.querySelector('.cpop').hidden")
+            _ = try await js("editFlux('git log --on');true")
+            try await check("document.querySelector('.editor-hl .ghost')?.textContent==='eline'")
+            _ = try await js("keyFlux('Tab');true")
+            try await check("ta.value==='git log --oneline'")
+            _ = try await js("editFlux('ech');true")
+            try await check("!document.querySelector('.cpop').hidden && document.querySelector('.cpop-item.on .cpop-label').textContent==='echo'")
+            _ = try await js("keyFlux('Escape');true")
+            try await check("ta.value==='ech' && document.querySelector('.cpop').hidden && !document.querySelector('.editor-hl .ghost')")
+            _ = try await js("editFlux('');true")
             print("PASS Warp blocks, input editor and native completion")
             _ = try await js("document.querySelector('#blocks .heading button')?.click();true")
             _ = try await js("""

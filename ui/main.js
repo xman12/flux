@@ -1,3 +1,5 @@
+import {observeSSHPrompt,sshDestination,sshWords} from './ssh-input.mjs'
+import {suggestions} from './completion.mjs'
 import {releases} from './releases.mjs'
 import {mcpCenter} from './mcp.mjs'
 import {appearance} from './appearance.mjs'
@@ -122,7 +124,7 @@ function status(){
 function focusFor(t){
   if($('dialog[open]'))return
   if(t.done&&t.node.ssh)t.reconnect.focus()
-  else if(t.viewMode==='blocks'&&t.phase==='idle'&&!t.done)t.ta?.focus()
+  else if(t.viewMode==='blocks'&&(t.phase==='idle'||t.sshEdit)&&!t.done)t.ta?.focus()
   else t.term.focus()
 }
 function select(t,focus=true){
@@ -360,7 +362,14 @@ $('#spaceForm').onsubmit=e=>{
 function completed(t,f,block){
   const host=block.ssh?(t.server?destination(t.server):t.sshHost||'SSH'):'Mac'
   look.completed(t,block)
-  journal.record(block,host,block.ssh?t.remoteCwd||'':block.dir||t.dir||'')
+  const row=journal.record(block,host,block.ssh?(block.dir??t.remoteCwd??''):block.dir||t.dir||'',block.manual?t.lastRemote:null)
+  if(block.ssh){
+    t.lastRemote=block.manual&&!row?.code?row?.id:null
+    if(t.sshEdit){
+      refreshSSHHistory(t)
+      scheduleCompletion(t)
+    }
+  }
   t.history.unshift(block)
   t.history.length=Math.min(100,t.history.length)
   if(t===active){
@@ -481,6 +490,7 @@ function updateModeButton(){
 $('#viewmode').onclick=()=>setViewMode(active,active.viewMode==='blocks'?'classic':'blocks')
 function setViewMode(t,mode){
   if(!t||t.viewMode===mode)return
+  endSSHInput(t)
   t.viewMode=t.node.mode=mode
   paneStatus(t);saveLayout()
   t.fcarry=''
@@ -629,7 +639,12 @@ function buildBlocks(t){
   t.ta.autocomplete='off'
   t.ta.autocapitalize='off'
   t.ta.placeholder='Команда…  Enter — выполнить'
-  t.hint=el('div',t.editor,'Enter — выполнить · Shift+Enter — новая строка · Tab — дополнить · ↑ история · Ctrl+L очистить','editor-hint')
+  t.hint=el('div',t.editor,'Enter — выполнить · Shift+Enter — новая строка · Tab / → принять · ↓ выбрать · ↑ история · Ctrl+L очистить','editor-hint')
+  t.sshHint=el('div',t.editor,'SSH · Enter отправить · Tab дополнить · Esc отменить','editor-hint')
+  t.sshHint.hidden=true
+  t.storage=el('button',t.sshHint,'','ssh-storage')
+  t.storage.title='Хранение истории и подсказок SSH'
+  t.storage.onclick=()=>journal.configure()
   t.cpop=el('div',t.editor,'','cpop')
   t.cpop.hidden=true
   t.hist=[]
@@ -638,7 +653,16 @@ function buildBlocks(t){
   t.cp=null
   t.cpSeq=0
   t.ghost=''
-  t.ta.addEventListener('input',()=>{closePopup(t);syncEditor(t)})
+  t.ta.addEventListener('input',e=>{
+    t.dismissed=false
+    if(e.isComposing){closePopup(t);syncEditor(t)}
+    else scheduleCompletion(t)
+  })
+  t.ta.addEventListener('compositionend',()=>scheduleCompletion(t))
+  for(const event of ['blur','mousedown'])t.ta.addEventListener(event,()=>{
+    closePopup(t)
+    syncEditor(t)
+  })
   t.ta.addEventListener('keydown',e=>editorKey(t,e))
   t.ta.addEventListener('keyup',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))syncEditor(t)})
   t.ta.addEventListener('scroll',()=>{t.hl.scrollTop=t.ta.scrollTop})
@@ -650,12 +674,68 @@ function buildBlocks(t){
     }
   },true)
 }
+function refreshSSHHistory(t){
+  if(!t.sshEdit)return
+  t.sshEdit.history=journal.predictions(t.sshEdit.host,t.remoteCwd,t.lastRemote)
+  t.storage.textContent=({session:'История в памяти',off:'История выключена',ssh:'История на диске',commands:'История на диске',full:'История на диске'})[journal.mode()]
+}
+function editorHistory(t){
+  return t.sshEdit?t.sshEdit.history:t.hist
+}
+function beginSSHInput(t,text){
+  if(t.viewMode!=='blocks'||!t.running||t.agentMode||t.agentRunning||t.agentRemote||t.follow||
+     t.sshEdit||t.ta.value||!text||/[\p{Cc}]/u.test(text))return false
+  const host=t.server?destination(t.server):t.sshHost
+  if(!host||host==='SSH')return false
+  const prompt=t.sshPrompt.current()
+  if(!prompt)return false
+  t.sshEdit={prompt,host}
+  t.histIdx=-1
+  t.histDraft=''
+  t.editor.hidden=false
+  t.ta.value=text
+  t.dismissed=false
+  t.hint.hidden=true
+  t.sshHint.hidden=false
+  refreshSSHHistory(t)
+  t.ta.focus()
+  scheduleCompletion(t)
+  return true
+}
+function endSSHInput(t){
+  if(!t.sshEdit)return
+  t.sshEdit=null
+  t.histIdx=-1
+  t.histDraft=''
+  closePopup(t)
+  t.ta.value=t.hl.textContent=t.ghost=''
+  t.hint.hidden=false
+  t.sshHint.hidden=true
+  hideEditor(t)
+  if(t===active)focusFor(t)
+  requestAnimationFrame(fit)
+}
+function sendSSHInput(t,key){
+  const value=t.ta.value
+  if(!t.sshEdit||t.done||!t.running||t.agentRunning||t.agentRemote||t.follow||
+     t.sshPrompt.current()!==t.sshEdit.prompt){
+    layoutNotice('Приглашение SSH изменилось. Команда не отправлена. Esc — отменить.')
+    return
+  }
+  if(/[\p{Cc}]/u.test(value)){
+    layoutNotice('Введите одну строку без управляющих символов.')
+    return
+  }
+  endSSHInput(t)
+  t.term.input(value+key,true)
+}
 function syncEditor(t){
   const value=t.ta.value
   t.ghost=''
   const atEnd=t.ta.selectionStart===value.length&&t.ta.selectionEnd===value.length
-  if(atEnd&&value.length>=2&&!t.cp){
-    const hit=t.hist.find(h=>h.startsWith(value)&&h.length>value.length)
+  if(atEnd&&t.cp)t.ghost=t.cp.items[t.cp.index].tail
+  else if(atEnd&&value.length>=2&&!t.agentMode&&!t.dismissed){
+    const hit=editorHistory(t).find(h=>h.startsWith(value)&&h.length>value.length)
     if(hit)t.ghost=hit.slice(value.length)
   }
   t.hl.innerHTML=highlightShell(value)+(t.ghost?'<span class="ghost">'+esc(t.ghost)+'</span>':'')+(value.endsWith('\n')?'\n':'')
@@ -664,12 +744,13 @@ function syncEditor(t){
   const h=Math.min(Math.max(t.hl.scrollHeight,37),220)
   t.ta.style.height=h+'px'
   t.hl.style.height=h+'px'
-  t.ecwd.textContent=(t.remoteCwd||t.dir||'~').replace(/^\/Users\/[^/]+/,'~')
+  t.ecwd.textContent=(t.remoteCwd||(t.sshEdit?'SSH':t.dir||'~')).replace(/^\/Users\/[^/]+/,'~')
   t.eglyph.classList.toggle('bad',t.code!==0&&t.code!=null)
   t.eglyph.classList.toggle('agent',t.agentMode)
   t.eglyph.textContent=t.agentMode?'✦':'❯'
   t.ta.placeholder=t.agentMode?(t.agentRemoteMode&&t.running?'Задача для агента · SSH…  Enter — отправить':'Задача для агента…  Enter — отправить агенту'):'Команда…  Enter — выполнить'
-  if(t.group===active?.group)requestAnimationFrame(fit)
+  if(t.group===active?.group&&(!t.sshEdit||t.sshEdit.height!==h))requestAnimationFrame(fit)
+  if(t.sshEdit)t.sshEdit.height=h
 }
 function pushHistory(t,cmd){
   if(t.hist[0]!==cmd)t.hist.unshift(cmd)
@@ -678,12 +759,13 @@ function pushHistory(t,cmd){
   t.histDraft=''
 }
 function histNav(t,dir){
-  if(!t.hist.length)return
+  const history=editorHistory(t)
+  if(!history.length)return
   if(t.histIdx===-1&&dir<0)return
   if(t.histIdx===-1)t.histDraft=t.ta.value
   const next=t.histIdx+dir
   if(next<0){t.histIdx=-1;t.ta.value=t.histDraft}
-  else if(next<t.hist.length){t.histIdx=next;t.ta.value=t.hist[next]}
+  else if(next<history.length){t.histIdx=next;t.ta.value=history[next]}
   else return
   t.ta.setSelectionRange(t.ta.value.length,t.ta.value.length)
   syncEditor(t)
@@ -696,18 +778,53 @@ function caretLastLine(t){
 }
 function editorKey(t,e){
   if(t.viewMode!=='blocks'||t.done)return
+  if(e.isComposing)return
+  if(['Shift','Control','Meta','Alt'].includes(e.key))return
+  const hadPopup=!!t.cp
+  if(!hadPopup)closePopup(t)
   if(t.cp){
-    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    const cp=t.cp
+    if(e.key==='ArrowDown'||(e.key==='ArrowUp'&&cp.selected)){
       e.preventDefault()
-      t.cp.index=(t.cp.index+(e.key==='ArrowDown'?1:-1)+t.cp.words.length)%t.cp.words.length
+      if(cp.selected)cp.index=(cp.index+(e.key==='ArrowDown'?1:-1)+cp.items.length)%cp.items.length
+      cp.selected=true
       renderPopup(t)
       return
     }
-    if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();acceptPopup(t);return}
-    if(e.key==='Escape'){e.preventDefault();closePopup(t);return}
+    if(!e.shiftKey&&!e.metaKey&&!e.altKey&&!e.ctrlKey&&
+       (e.key==='Tab'||(e.key==='Enter'&&cp.selected)||(e.key==='ArrowRight'&&t.ghost))){
+      e.preventDefault()
+      acceptPopup(t)
+      return
+    }
     closePopup(t)
+    syncEditor(t)
   }
-  if(t.phase!=='idle'||t.submitting){
+  if(e.key==='Escape'&&(t.ghost||hadPopup)){
+    e.preventDefault()
+    closePopup(t)
+    t.dismissed=true
+    syncEditor(t)
+    return
+  }
+  if(t.sshEdit){
+    if(e.key==='Escape'||e.ctrlKey&&e.key==='c'){
+      e.preventDefault()
+      endSSHInput(t)
+      return
+    }
+    if(e.key==='Enter'){
+      e.preventDefault()
+      if(!e.shiftKey)sendSSHInput(t,'\r')
+      return
+    }
+    if(e.ctrlKey&&['r','l','d'].includes(e.key)){
+      e.preventDefault()
+      sendSSHInput(t,String.fromCharCode(e.key.charCodeAt(0)-96))
+      return
+    }
+  }
+  if((t.phase!=='idle'&&!t.sshEdit)||t.submitting){
     // In agent mode Enter must work while a command runs: an SSH session is
     // one long-running block, and tasks are typed into the editor during it.
     if(!(t.agentMode&&e.key==='Enter'&&!e.shiftKey)){
@@ -725,7 +842,7 @@ function editorKey(t,e){
   if(e.key==='Tab'){e.preventDefault();void complete(t);return}
   if(e.key==='ArrowUp'&&caretFirstLine(t)){e.preventDefault();histNav(t,1);return}
   if(e.key==='ArrowDown'&&caretLastLine(t)){e.preventDefault();histNav(t,-1);return}
-  if(e.key==='ArrowRight'&&t.ghost&&ta.selectionStart===ta.value.length){
+  if(e.key==='ArrowRight'&&!e.shiftKey&&!e.altKey&&!e.metaKey&&t.ghost&&ta.selectionStart===ta.value.length){
     e.preventDefault()
     ta.value+=t.ghost
     ta.setSelectionRange(ta.value.length,ta.value.length)
@@ -783,48 +900,77 @@ function commonPrefix(words){
   return p
 }
 function insertWord(t,word,start,end){
-  let ins=word
-  if(/\s/.test(word)&&/[/~.]/.test(word))ins="'"+word.replaceAll("'","'\\''")+"'"
-  t.ta.setRangeText(ins,start,end,'end')
+  t.ta.setRangeText(word,start,end,'end')
+  t.ta.focus()
+  if(word.endsWith('/'))scheduleCompletion(t)
+  else {closePopup(t);syncEditor(t)}
+}
+function scheduleCompletion(t){
   closePopup(t)
   syncEditor(t)
-  t.ta.focus()
-  if(word.endsWith('/'))void complete(t)
+  const ta=t.ta
+  if(t.agentMode||(t.phase!=='idle'&&!t.sshEdit)||!ta.value.trim()||ta.value.length>4096||
+     ta.selectionStart!==ta.value.length||ta.selectionEnd!==ta.value.length)return
+  t.cpTimer=setTimeout(()=>complete(t,true),120)
 }
-async function complete(t){
+async function complete(t,auto=false){
+  closePopup(t)
   const ta=t.ta,text=ta.value,cursor=ta.selectionStart
-  const token=++t.cpSeq
+  const token=t.cpSeq
+  if(t.agentMode||ta.selectionEnd!==cursor||(auto&&cursor!==text.length))return
   let res
-  try{res=await call('complete',{id:t.id,text,cursor})}catch{return}
-  if(token!==t.cpSeq||ta.value!==text||ta.selectionStart!==cursor)return
-  const words=res?.words||[]
-  if(!words.length)return
-  const start=res.start??cursor,end=res.end??cursor
-  const word=text.slice(start,end)
-  if(words.length===1){insertWord(t,words[0],start,end);return}
-  const lcp=commonPrefix(words)
-  if(lcp.length>word.length){insertWord(t,lcp,start,end);return}
-  t.cp={words,start,end,index:0}
+  if(t.sshEdit)res=sshWords(text.slice(0,cursor))
+  else{
+    try{res=await call('complete',{id:t.id,text,cursor})}catch{return}
+  }
+  if(token!==t.cpSeq||ta.value!==text||ta.selectionStart!==cursor||ta.selectionEnd!==cursor||
+     t.done||t.agentMode||t.viewMode!=='blocks'||(t.phase!=='idle'&&!t.sshEdit)||t.submitting)return
+  const items=suggestions(text,cursor,editorHistory(t),res,auto||!!t.sshEdit)
+  if(!items.length){
+    if(t.sshEdit&&!auto&&cursor===text.length)sendSSHInput(t,'\t')
+    return
+  }
+  t.cp={items,text,end:cursor,index:0,selected:!auto}
+  if(!auto){
+    if(items.length===1){acceptPopup(t);return}
+    const start=items[0].start
+    if(items.every(item=>item.start===start)){
+      const prefix=commonPrefix(items.map(item=>item.word))
+      if(prefix.length>cursor-start&&!prefix.endsWith('\\')){
+        insertWord(t,prefix,start,cursor)
+        return
+      }
+    }
+  }
   renderPopup(t)
 }
 function renderPopup(t){
   const cp=t.cp
   t.cpop.hidden=false
   t.cpop.replaceChildren()
-  cp.words.forEach((w,i)=>{
-    const item=el('button',t.cpop,w,'cpop-item'+(i===cp.index?' on':''))
-    item.prepend(icon(w.endsWith('/')?'Folder':'Prompt'))
+  cp.items.forEach(({label,kind},i)=>{
+    const item=el('button',t.cpop,'','cpop-item'+(i===cp.index?' on':''))
+    item.append(icon(kind==='Каталог'?'Folder':'Prompt'))
+    el('span',item,label,'cpop-label')
+    el('small',item,kind+(i===cp.index?(cp.selected?'  ↵':'  Tab'):''))
     item.onmousedown=e=>e.preventDefault()
     item.onclick=()=>{cp.index=i;acceptPopup(t)}
   })
   t.cpop.querySelector('.on')?.scrollIntoView({block:'nearest'})
+  syncEditor(t)
 }
 function acceptPopup(t){
   const cp=t.cp
-  if(!cp)return
-  insertWord(t,cp.words[cp.index],cp.start,cp.end)
+  if(!cp||cp.text!==t.ta.value||t.ta.selectionStart!==cp.end||t.ta.selectionEnd!==cp.end){
+    closePopup(t)
+    return
+  }
+  const {word,start}=cp.items[cp.index]
+  insertWord(t,word,start,cp.end)
 }
 function closePopup(t){
+  clearTimeout(t.cpTimer)
+  t.cpSeq++
   t.cp=null
   t.cpop.hidden=true
 }
@@ -833,6 +979,8 @@ function closePopup(t){
 
 $('#agent').onchange=e=>{
   const t=active
+  closePopup(t)
+  endSSHInput(t)
   t.agentMode=e.target.checked
   syncEditor(t)
   showEditor(t)
@@ -1308,6 +1456,7 @@ function watchSSH(t){
     }
     return false
   })
+  t.sshPrompt=observeSSHPrompt(term,()=>!!(t.running&&!t.done&&(node.ssh||t.sshHost)))
   term.onWriteParsed(()=>{
     if(!t.running||t.done||t.hasDirectorySignal||(!node.ssh&&!t.sshHost)||term.buffer.active.type!=='normal')return
     const buf=term.buffer.active
@@ -1347,12 +1496,14 @@ function openPane(g,node){
   attachAgentRemote(t)
   t.manual=observeManual(term,{
     enabled:()=>!t.done&&!t.agentRunning&&!t.follow&&(manualEnabled(t)||journal.enabled()&&!!(t.server||t.sshHost)),
+    directory:()=>t.remoteCwd,
     precise:()=>t.server?.bash&&t.hasDirectorySignal,
     target:()=>call('target',{id}),
     complete:block=>completed(t,manualEnabled(t)?{...autoProfile(t),cmd:block.cmd}:null,block),
     notify:(waiting,reason)=>{t.manualState=reason;manualStatus(t)}
   })
   term.buffer.onBufferChange(buffer=>{
+    if(buffer.type==='alternate')endSSHInput(t)
     if(buffer.type==='alternate'&&t.running?.local){
       t.running.local=null
       t.localState='Интерактивный режим'
@@ -1374,15 +1525,14 @@ function openPane(g,node){
       t.localIntent=null
       const skip=local&&skipLocal(cmd,'')
       t.running={cmd,dir:t.dir,marker:term.registerMarker(),start:Date.now(),local:skip?null:local}
-      const match=cmd.match(/^(?:\/usr\/bin\/)?ssh\s+((?:[\w.-]+@)?[\w.:-]+)(?:\s|$)/)
-      if(match&&!match[1].startsWith('-'))t.sshHost=match[1]
-      else if(/^(?:\/usr\/bin\/)?ssh\s/.test(cmd))t.sshHost='SSH'
+      if(/^(?:\/usr\/bin\/)?ssh\s/.test(cmd))t.sshHost=sshDestination(cmd)||'SSH'
       if(local){
         t.localState=skip||'Жду результат…'
         manualStatus(t)
       }
       if(t.viewMode==='blocks'){
         clearTimeout(t.blockTimer)
+        t.submitting=false
         t.phase='running'
         startBlock(t)
       }
@@ -1391,6 +1541,9 @@ function openPane(g,node){
       const separator=data.indexOf(';')
       t.localIntent=null
       t.dirty=false
+      endSSHInput(t)
+      t.sshPrompt.reset()
+      t.lastRemote=null
       t.sshHost=t.remoteCwd=''
       t.hasDirectorySignal=false
       t.dir=data.slice(separator+1)
@@ -1437,6 +1590,7 @@ function openPane(g,node){
       }
       if(t.viewMode==='blocks'){
         clearTimeout(t.blockTimer)
+        t.submitting=false
         t.phase='idle'
         queueMicrotask(()=>{if(t.viewMode==='blocks'&&t.phase==='idle'&&!t.running)t.term.clear()})
         showEditor(t)
@@ -1447,6 +1601,18 @@ function openPane(g,node){
   })
   term.onData(text=>{
     if(t.done||t.editorBusy||t.committing)return
+    if(t.sshEdit&&!/^\x1b(?:\[(?:I|O|[?>]?[\d;]+[Rc]|\?[\d;]+\$y)|\])/.test(text)){
+      if(text==='\r'){sendSSHInput(t,text);return}
+      if(text==='\x03'){endSSHInput(t);return}
+      t.ta.focus()
+      if(!/[\p{Cc}]/u.test(text)){
+        t.ta.setRangeText(text,t.ta.selectionStart,t.ta.selectionEnd,'end')
+        scheduleCompletion(t)
+      }
+      return
+    }
+    if(beginSSHInput(t,text))return
+    t.sshPrompt.raw(text)
     t.revision++
     if(!t.running){
       t.dirty=true
@@ -1460,8 +1626,8 @@ function openPane(g,node){
       manualStatus(t)
     }
     t.manual.input(text)
-    stopFollow(t)
-    call('write',{id,text})
+    window.webkit.messageHandlers.terminalInput.postMessage({id,text})
+    if(t.follow)stopFollow(t)
   })
   const requested=node.dir
   if(t.done)return
@@ -1475,13 +1641,16 @@ window.output=(id,chunk)=>{
   if(!t)return
   t.revision++
   if(chunk){
-    let bytes=Uint8Array.from(atob(chunk),c=>c.charCodeAt(0))
+    const raw=atob(chunk)
+    let bytes=new Uint8Array(raw.length)
+    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
     if((t.viewMode==='blocks'&&!t.node.ssh)||t.agentRemote)bytes=filterBytes(t,bytes)
     if(bytes.length)t.term.write(bytes)
   }
   else {
     stopFollow(t);resetManual(t);clearTimeout(t.blockTimer)
     t.done=true
+    endSSHInput(t)
     if(t.agentRunning)abortAgent(t)
     t.interrupt=null
     if(t.agentWait){t.agentWait.reject(new Error('Сеанс завершён.'));t.agentWait=null}
@@ -1591,6 +1760,13 @@ const releaseCenter=releases({$,button,el,call,notice:layoutNotice,blocked:()=>[
 const mcp=mcpCenter({$,button,el,call,current:currentSpace,active:()=>active,saveLayout,notice:layoutNotice,approve:agentApprove,stopTask,
   restricted:t=>production(t)||access(t)==='read'||!!t.service})
 const look=appearance({$,el,button,call,layout:()=>layout,current:currentSpace,panes:()=>tabs.values(),fit,sync:syncEditor,notice:layoutNotice,models:settings})
+$('#journalPrefs').addEventListener('close',()=>{
+  for(const t of tabs.values())if(t.sshEdit){
+    refreshSSHHistory(t)
+    closePopup(t)
+    syncEditor(t)
+  }
+})
 const journal=createJournal({$,el,button,call,preview,replay:row=>confirmRun(active,row.cmd,row)})
 const memory=projectMemory({$,el,button,call,active:()=>active,panes:()=>tabs.values(),profiles:()=>config.profiles,ssh,nextId:()=>++seq,notice:layoutNotice,render,
   chat:()=>{assistant(true);render();input.focus()}})

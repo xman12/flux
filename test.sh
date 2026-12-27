@@ -16,9 +16,11 @@ node tests/appearance.mjs
 node tests/mcp.mjs
 node tests/model-config.mjs
 node tests/ssh.mjs
+node tests/ssh-input.mjs
 node tests/filter.mjs
 node tests/buffer-html.mjs
 node tests/highlight.mjs
+node tests/completion.mjs
 node tests/markdown.mjs
 node tests/agent-session.mjs
 node tests/admin.mjs

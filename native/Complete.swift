@@ -49,18 +49,27 @@ func processCwd(_ pid: Int32, fallback: String = NSHomeDirectory()) -> String {
 func completeInput(_ text: String, cursor: Int, cwd: String, path: String) -> [String: Any] {
     let units = Array(text.utf16)
     let end = min(max(cursor, 0), units.count)
-    var start = end
-    while start > 0, !delimiters.contains(units[start - 1]) { start -= 1 }
+    var start = 0
+    var escaped = false
+    var decoded: [UInt16] = []
+    for i in 0..<end {
+        let unit = units[i]
+        if escaped { decoded.append(unit); escaped = false }
+        else if unit == 0x5C { escaped = true }
+        else if delimiters.contains(unit) { start = i + 1; decoded.removeAll(keepingCapacity: true) }
+        else { decoded.append(unit) }
+    }
     let nothing: [String: Any] = ["start": end, "end": end, "words": [String]()]
-    if start == end { return nothing }
+    let before = String(decoding: units[0..<start], as: UTF16.self)
+    let directoriesOnly = before.split(whereSeparator: { "|&;\n".contains($0) }).last?.trimmingCharacters(in: .whitespaces) == "cd"
+    if escaped || (start == end && !directoriesOnly) { return nothing }
     // Inside an open quote: the word starts right after ' or ", so leave it alone.
     if start > 0 && (units[start - 1] == 0x27 || units[start - 1] == 0x22) { return nothing }
 
-    let word = String(decoding: units[start..<end], as: UTF16.self)
-    if word.contains("/") || word.hasPrefix("~") || word.hasPrefix("./") || word.hasPrefix("../") {
-        return ["start": start, "end": end, "words": pathCandidates(word: word, cwd: cwd)]
+    let word = String(decoding: decoded, as: UTF16.self)
+    if directoriesOnly || word.contains("/") || word.hasPrefix("~") || word.hasPrefix("./") || word.hasPrefix("../") {
+        return ["start": start, "end": end, "words": pathCandidates(word: word, cwd: cwd, directoriesOnly: directoriesOnly)]
     }
-    let before = String(decoding: units[0..<start], as: UTF16.self)
     if isCommandPosition(before) {
         return ["start": start, "end": end, "words": commandCandidates(prefix: word, path: path)]
     }
@@ -82,7 +91,7 @@ private func isCommandPosition(_ before: String) -> Bool {
 
 // PATH mode: complete a path-like word (contains "/", or starts with "~", "./",
 // "../") while preserving exactly the directory prefix the user typed.
-private func pathCandidates(word: String, cwd: String) -> [String] {
+private func pathCandidates(word: String, cwd: String, directoriesOnly: Bool = false) -> [String] {
     let home = NSHomeDirectory()
     // Split the typed word into the directory prefix to keep verbatim and the
     // last component to match against entries.
@@ -129,6 +138,7 @@ private func pathCandidates(word: String, cwd: String) -> [String] {
         guard name.lowercased().hasPrefix(prefix) else { continue }
         guard showHidden || !name.hasPrefix(".") else { continue }
         let trailing = isDirectory(name, in: directory, fm) ? "/" : ""
+        if directoriesOnly && trailing.isEmpty { continue }
         found.append(typedDir + name + trailing)
     }
     return ordered(found)

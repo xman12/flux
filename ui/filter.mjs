@@ -20,6 +20,9 @@ function nextMark(s, i) {
 }
 // t: {phase:'idle'|'running', fcarry:string, agentRemote?:{token,kind,raw,stage}}.
 export function filterBytes(t, bytes) {
+  // Plain echo cannot contain an OSC marker. Keep split markers and agent
+  // payloads on the parser path even when this chunk contains no escape.
+  if(t.phase==='running'&&!t.agentRemote&&!t.fcarry&&!bytes.includes(0x1b))return bytes
   let s = t.fcarry
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i])
   t.fcarry = ''

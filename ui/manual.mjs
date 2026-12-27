@@ -19,7 +19,7 @@ function returnedPrompt(job,text){
   return promptEnd.test(value)&&(text!==value||/[@:]/.test(value)||value.at(-1)===job.prefix.trimEnd().at(-1))
 }
 
-export function observeManual(term,{enabled,target,complete,notify,precise=()=>false}){
+export function observeManual(term,{enabled,target,complete,notify,precise=()=>false,directory=()=>undefined}){
   let pending=null,generation=0
   function discard(reason=''){
     if(!pending)return
@@ -57,7 +57,10 @@ export function observeManual(term,{enabled,target,complete,notify,precise=()=>f
     const prefix=job.prefix.trimEnd()
     // Some themes redraw a short prompt on Enter. Accept an alternate
     // prefix only when the shell also signalled a new command boundary.
-    if(command.startsWith(prefix))command=command.slice(prefix.length)
+    if(command.startsWith(job.prefix)){
+      command=command.slice(job.prefix.length)
+      if(/^\s/.test(command))return discard('Пропущено · начальный пробел')
+    }else if(command.startsWith(prefix))command=command.slice(prefix.length)
     else if(job.promptEnd||job.reopened)command=command.replace(/^.{0,160}?[$#%❯➜➤>]\s+/u,'')
     else return discard('Строка изменилась')
     const cmd=command.trim()
@@ -71,6 +74,7 @@ export function observeManual(term,{enabled,target,complete,notify,precise=()=>f
     if(text.endsWith(job.prefix))out+='\n'+text.slice(0,-job.prefix.length)
     if(/-----BEGIN [^-]*PRIVATE KEY-----|\b(?:password|passphrase|verification code|пароль):/i.test(out))return discard('Пропущено · секреты')
     const block={ssh:true,manual:true,cmd,out:(lost||y-row>500||out.length>30000?'… начало пропущено\n':'')+out.trim().slice(-30000),code:job.code??null,time:Date.now()-job.start}
+    if(job.dir!==undefined)block.dir=job.dir
     discard()
     // Same foreground OpenSSH process before submitting and after completion.
     Promise.all([job.target,target()]).then(([start,end])=>{
@@ -129,7 +133,7 @@ export function observeManual(term,{enabled,target,complete,notify,precise=()=>f
       if(!prefix.trim()||auth.test(prefix)||/^\s*[>?:]\s*$/.test(prefix))return
       const marker=term.registerMarker()
       if(!marker)return
-      pending={prefix,marker,generation}
+      pending={prefix,marker,generation,dir:directory()}
     }
     if(!/[\r\n]/.test(text))return
     if(!/^[^\r\n]*[\r\n]$/.test(text))return discard()

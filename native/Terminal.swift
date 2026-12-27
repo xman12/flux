@@ -5,7 +5,8 @@ final class Terminal {
     var pid:Int32 = -1
     var agentRoot:String?
     var source:DispatchSourceRead?
-    private let writer = DispatchQueue(label:"flux.input")
+    private let writer = DispatchQueue(label:"flux.input", qos:.userInteractive)
+    private var readBuffer = [UInt8](repeating:0,count:32768)
     init(_ rows:Int32,_ cols:Int32, directory:String = NSHomeDirectory(), ssh:SSHProfile? = nil, output:@escaping (String?)->Void) throws {
         var env = ProcessInfo.processInfo.environment
         let home = NSHomeDirectory()
@@ -47,9 +48,8 @@ final class Terminal {
         source = channel
         channel.setEventHandler { [weak self] in
             guard let self, self.fd >= 0 else {return}
-            var buf = [UInt8](repeating:0,count:32768)
-            let n = read(self.fd,&buf,buf.count)
-            if n>0 { output(Data(buf.prefix(n)).base64EncodedString()) }
+            let n = read(self.fd,&self.readBuffer,self.readBuffer.count)
+            if n>0 { output(Data(self.readBuffer.prefix(n)).base64EncodedString()) }
             else if n == 0 || errno != EINTR { self.stop(); output(nil) }
         }
         channel.setCancelHandler { [fd,pid] in
@@ -59,10 +59,9 @@ final class Terminal {
         channel.resume()
     }
     func input(_ text:String, target:Int32? = nil, completion:((Bool)->Void)? = nil) {
-        let copy = dup(fd)
+        let copy = fcntl(fd,F_DUPFD_CLOEXEC,0)
         guard copy >= 0 else {completion?(false);return}
         let shell = pid
-        _ = fcntl(copy,F_SETFD,FD_CLOEXEC)
         writer.async {
             var sent = false
             defer {
@@ -75,6 +74,7 @@ final class Terminal {
                 while offset < bytes.count {
                     if let target, commandTarget(copy,shell) != target { return }
                     let n = write(copy,bytes.baseAddress!+offset,min(4096,bytes.count-offset))
+                    if n<0 && errno == EINTR {continue}
                     if n<=0 {break}
                     offset += n
                 }

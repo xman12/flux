@@ -69,3 +69,10 @@ assert.equal(dec(filterBytes(ts, enc('junk' + M8 + 'Z;beg'))), '')
 assert.equal(dec(filterBytes(ts, enc('in\x07FLUXPWD>/x<FLUXEND' + M8 + 'Z;0\x07'))), M8 + 'Z;begin\x07' + M8 + 'Z;0\x07')
 assert.equal(ts.agentRemote.raw, 'FLUXPWD>/x<FLUXEND')
 console.log('PASS remote agent echo hiding and raw payload capture')
+
+const echoBytes=enc('привет\r\n')
+assert.equal(filterBytes({phase:'running',fcarry:''},echoBytes),echoBytes)
+const splitEcho={phase:'running',fcarry:''}
+assert.equal(dec(filterBytes(splitEcho,enc('abc\x1b'))),'abc')
+assert.equal(dec(filterBytes(splitEcho,enc(']777;D0;/tmp\x07hidden'))),'\x1b]777;D0;/tmp\x07')
+assert.equal(splitEcho.phase,'idle')

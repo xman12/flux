@@ -310,3 +310,8 @@ article.agent{margin:6px 0}
   .intro h2{margin:0;font-size:14px}
   .intro button{padding-block:4px}
 }
+.cpop{right:auto;width:min(480px,calc(100% - 24px));max-height:min(230px,35vh)}
+.cpop-item{flex:none;gap:8px}
+.cpop-label{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.cpop-item small{margin-left:auto;color:var(--muted)}
+.editor-hint .ssh-storage{font:inherit;margin-left:10px;padding:1px 5px;color:var(--mint)}

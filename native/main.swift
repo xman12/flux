@@ -2,7 +2,7 @@ import Cocoa
 import WebKit
 import UserNotifications
 
-final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate {
+final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     var releaseQuit=false
     var mcp=[String:MCPConnection]()
     var bindings=[NSMenuItem]()
@@ -30,6 +30,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         startRelease()
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"flux")
+        config.userContentController.add(self, name:"terminalInput")
         web = WKWebView(frame:.zero,configuration:config)
         web.navigationDelegate = self
         window = NSWindow(contentRect:NSMakeRect(0,0,1240,790),styleMask:[.titled,.closable,.resizable,.miniaturizable,.fullSizeContentView],backing:.buffered,defer:false)
@@ -134,6 +135,13 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
     func applicationWillTerminate(_ notification:Notification) { endRelease(); Array(mcp.values).forEach{$0.stop()}; workflows.stopAll(); shells.values.forEach{$0.stop()} }
+    // Interactive input is one-way. Only the PTY response needs to reach WebKit.
+    func userContentController(_ controller:WKUserContentController, didReceive message:WKScriptMessage) {
+        guard message.name == "terminalInput", message.frameInfo.isMainFrame, web.url == index,
+              let body = message.body as? Object, let id = body["id"] as? Int,
+              let text = body["text"] as? String else { return }
+        shells[id]?.input(text)
+    }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping(Any?,String?)->Void) {
         guard message.frameInfo.isMainFrame, web.url == index, let b = message.body as? Object, let op = b["op"] as? String else {replyHandler(nil,"Access denied"); return}
         let id = b["id"] as? Int ?? 0
@@ -302,7 +310,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                 guard let shell = shells[id] else { replyHandler(["start":0,"end":0,"words":[String]()],nil); return }
                 let cursor = b["cursor"] as? Int ?? (text as NSString).length
                 let path = (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")+":/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin"
-                replyHandler(completeInput(text, cursor: cursor, cwd: processCwd(shell.pid), path: path), nil)
+                let pid = shell.pid
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = completeInput(text, cursor: cursor, cwd: processCwd(pid), path: path)
+                    DispatchQueue.main.async { replyHandler(result, nil) }
+                }
                 return
             case "adminFile":
                 guard let shell=shells[id],let root=shell.agentRoot,b["root"] as? String==root,
